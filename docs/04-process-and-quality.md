@@ -31,7 +31,7 @@ Findings are *blocker / major / minor / nit*. Blockers and majors are fixed befo
 moves on, then re-checked by the reviewer who raised them; minors are fixed or ticketed;
 disagreements are recorded. Each PR carries a **Review log** table.
 
-**Review intensity (Sergio decides, see 01 §8):**
+**Review intensity — decided 2026-12-15: risk-tiered mode** (approved by Sergio):
 
 - **Full mode (as requested):** all 3 lenses at every gate for every story.
   ≈ 21 stories × 2 gates × 3 = ~126 reviews + 4 release reviews before Jan 10.

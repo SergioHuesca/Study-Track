@@ -45,3 +45,7 @@ release/rollback procedure; point totals, `domain` type, S-18 definition, e2e in
 `docs/content-changes.md` path, Sprint 3 capacity risk.
 
 All blockers and majors are resolved in the revised docs.
+
+## Outcome
+
+2026-12-15: Sergio approved the Sprint 0 scope with risk-tiered reviews.
