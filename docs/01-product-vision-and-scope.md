@@ -84,7 +84,7 @@ Anki stays the flashcard tool; we do not rebuild it.
 
 1. **Sign-in:** GitHub account, allow-listed by numeric id (recommended), or email magic link.
 2. **UI language:** English UI with the Spanish plan content as written (recommended), or all Spanish.
-3. **Time zone:** needed for weeks and streaks (e.g. `America/Mexico_City`, `Europe/Madrid`).
+3. **Time zone:** default `Asia/Tokyo` (from Sergio's app settings), editable in Settings.
 4. **Exam date default:** Fri **Jun 18, 2027** (Week 24), editable in Settings.
 5. **Review intensity:** keep 3 reviewers on every gate as requested, or the risk-tiered
    mode in 04 §1 (recommended for the Jan 3 deadline).

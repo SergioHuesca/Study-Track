@@ -4,7 +4,7 @@ Status: **Draft for Product Owner approval** (Sprint 0, revised after 3-reviewer
 
 Stories use *As Sergio, I want … so that …* intent and testable acceptance criteria (AC).
 Estimates are story points (1, 2, 3, 5). Priority: MoSCoW. All dates are local dates in the
-user's time zone (Settings; default decided by Sergio, see 01 §8).
+user's time zone (Settings; default `Asia/Tokyo`).
 
 ## Epics
 
