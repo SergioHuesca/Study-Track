@@ -19,8 +19,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## Study-Track conventions
 
 - Read `docs/` first: scope (01), backlog and acceptance criteria (02), architecture and security (03), process and Definition of Done (04).
-- Node 24 (`.nvmrc`), pnpm. Before pushing, run `pnpm lint && pnpm typecheck && pnpm format:check && pnpm test:unit && pnpm build`.
+- Node 24 (`.nvmrc`), pnpm. Before pushing, run `pnpm lint && pnpm typecheck && pnpm format:check && pnpm test:coverage && pnpm build`.
 - `src/domain/` is pure logic (no Next, React, DB imports) with ≥ 90% coverage; inject the clock, never call `new Date()` inside it.
-- Every Server Action calls `requireUser()` and validates input with Zod.
-- Branches: `feat|fix|chore/S-xx-short-name`. Conventional Commits. Fill the PR template's Review log.
+- Every Server Action calls `requireUser()` (added in S-03) and validates input with Zod.
+- Branches: `feat|fix|chore/S-xx-short-name` (target; agent sessions may be limited to their assigned branch). Conventional Commits. Fill the PR template's Review log.
 - No secrets in git: the repo is public.
+- Do not upgrade Next.js or other major dependencies mid-sprint on your own; upgrades come through Dependabot PRs or a planned story.

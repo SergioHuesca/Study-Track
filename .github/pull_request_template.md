@@ -16,6 +16,10 @@
 - [ ] Integration
 - [ ] E2E / manual QA on preview (360 px and 1440 px)
 
+## Screenshots and accessibility
+
+<!-- UI changes: 360 px and 1440 px screenshots, axe result -->
+
 ## Review log
 
 Review mode: <!-- full (3 lenses) for auth / data / CI-CD / release / security; single lens for low-risk UI and docs -->
