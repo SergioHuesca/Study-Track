@@ -1,0 +1,19 @@
+import type { LocalDate } from "@/domain/plan-calendar";
+
+/** "Mon, Jan 4, 2027" for a local date, independent of the server's time zone. */
+export function formatLocalDate(
+  date: LocalDate,
+  opts: { year?: boolean } = {},
+): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(opts.year ? { year: "numeric" } : {}),
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${Math.abs(n) === 1 ? one : many}`;
+}
