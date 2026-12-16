@@ -16,7 +16,7 @@
     "content:update-ids": "UPDATE_ITEM_IDS=1 vitest run src/content",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
-    "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "db:seed": "SEED_ALLOWED=1 tsx --env-file-if-exists=.env.local scripts/seed.ts",
     "test:integration": "vitest run --project integration"
   },
   "dependencies": {

@@ -12,7 +12,21 @@ let pool: Pool | undefined;
 /** Lazily created so builds don't need DATABASE_URL. One small pool per instance. */
 export function getDb(): Db {
   if (!db) {
-    pool = new Pool({ connectionString: env().DATABASE_URL, max: 5 });
+    pool = new Pool({
+      connectionString: env().DATABASE_URL,
+      max: 5,
+      idleTimeoutMillis: 10_000,
+    });
+    // Without a listener, an idle client dropped by the server would crash the process.
+    pool.on("error", (error) => {
+      console.error(
+        JSON.stringify({
+          level: "error",
+          event: "db.pool_error",
+          message: error.message,
+        }),
+      );
+    });
     db = drizzle(pool, { schema });
   }
   return db;

@@ -14,8 +14,23 @@ const serverEnvSchema = z.object({
     .min(1, "ALLOWED_GITHUB_IDS must list at least one numeric GitHub id"),
   /** Shared by production and previews for the oAuthProxy plugin (ADR 0002). */
   OAUTH_PROXY_SECRET: z.string().min(32).optional(),
-  /** Extra trusted origins for auth redirects, comma-separated; wildcards allowed (preview URLs). */
-  AUTH_TRUSTED_ORIGINS: z.string().optional(),
+  /**
+   * Extra trusted origins for auth redirects (preview URLs), comma-separated.
+   * Wildcards must stay scoped to this project, e.g. https://study-track-*-myteam.vercel.app;
+   * a bare *.vercel.app would trust every Vercel app.
+   */
+  AUTH_TRUSTED_ORIGINS: z
+    .string()
+    .optional()
+    .refine(
+      (v) =>
+        !v ||
+        v.split(",").every((o) => {
+          const host = o.trim().replace(/^https?:\/\//, "");
+          return !/^\*/.test(host) && !host.includes("*.");
+        }),
+      "AUTH_TRUSTED_ORIGINS wildcards must be scoped to the project (no leading *. or *.domain)",
+    ),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

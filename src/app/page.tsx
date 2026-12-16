@@ -1,5 +1,6 @@
 import { signOut } from "@/server/actions/sign-out";
 import { requireUser } from "@/server/require-user";
+import { SignOutButton } from "./sign-out-button";
 
 export default async function Home() {
   const user = await requireUser();
@@ -10,12 +11,7 @@ export default async function Home() {
         Signed in as {user.name}. Your plan starts on Monday, January 4, 2027.
       </p>
       <form action={signOut}>
-        <button
-          type="submit"
-          className="min-h-11 rounded-lg border border-zinc-300 px-4 font-medium hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-zinc-700 dark:hover:bg-zinc-900"
-        >
-          Sign out
-        </button>
+        <SignOutButton />
       </form>
     </main>
   );

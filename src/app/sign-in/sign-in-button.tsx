@@ -1,21 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
 export function SignInButton({ next }: { next: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Coming back with the browser's Back button restores the page from cache: re-enable the button.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setPending(false);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
   async function signIn() {
     setPending(true);
     setError(null);
-    const { error } = await authClient.signIn.social({
-      provider: "github",
-      callbackURL: next,
-      errorCallbackURL: "/sign-in?error=denied",
-    });
-    if (error) {
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "github",
+        callbackURL: next,
+        errorCallbackURL: `/sign-in?next=${encodeURIComponent(next)}`,
+      });
+      if (error) throw new Error(error.message);
+    } catch {
       setError("Sign-in could not start. Please try again.");
       setPending(false);
     }

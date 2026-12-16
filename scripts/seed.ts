@@ -1,6 +1,6 @@
 /**
  * Seeds fake data for local development, previews and e2e. Never run against production:
- * it refuses when VERCEL_ENV=production.
+ * it refuses when VERCEL_ENV=production and requires SEED_ALLOWED=1.
  *
  * Creates the owner user linked to the first id in ALLOWED_GITHUB_IDS, so signing in with
  * that GitHub account on a preview lands on the seeded data.
@@ -20,15 +20,14 @@ async function main() {
   try {
     await client.query("BEGIN");
     await client.query(
-      `INSERT INTO "user" (id, name, email, email_verified, github_id)
-       VALUES ('seed-owner', 'Preview Owner', 'owner@example.test', true, $1)
-       ON CONFLICT (id) DO NOTHING`,
-      [githubId],
+      `INSERT INTO "user" (id, name, email, email_verified)
+       VALUES ('seed-owner', 'Preview Owner', 'owner@example.test', true)
+       ON CONFLICT DO NOTHING`,
     );
     await client.query(
       `INSERT INTO account (id, account_id, provider_id, user_id)
        VALUES ('seed-owner-github', $1, 'github', 'seed-owner')
-       ON CONFLICT (provider_id, account_id) DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       [githubId],
     );
     await client.query("COMMIT");

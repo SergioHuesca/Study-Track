@@ -1,73 +1,103 @@
 import { Client } from "pg";
-import { afterAll, describe, expect, it } from "vitest";
-import { allowListedUserGate, getAuth } from "@/server/auth";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAuth } from "@/server/auth";
+import { closeDb } from "@/server/db/client";
 import {
   getCurrentUser,
   requireUserForAction,
   UnauthorizedError,
 } from "@/server/require-user";
+import { signInWithFakeGithub } from "../support/github-oauth";
 import { cookieHeaders, createUserWithSession } from "../support/session";
 
 const ALLOWED = "144957108";
 const databaseUrl = process.env.DATABASE_URL!;
 const secret = process.env.BETTER_AUTH_SECRET!;
 
-async function countUsersWithGithubId(githubId: string): Promise<number> {
+async function sql<T = Record<string, unknown>>(
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
-  const { rows } = await client.query(
-    `SELECT count(*)::int AS n FROM "user" WHERE github_id = $1`,
-    [githubId],
-  );
-  await client.end();
-  return rows[0].n;
+  try {
+    return (await client.query(text, params)).rows as T[];
+  } finally {
+    await client.end();
+  }
 }
 
+const githubSource = (id: unknown) => ({
+  method: "oauth",
+  oauth: { providerId: "github", profile: { id } },
+});
+
+beforeEach(async () => {
+  await sql(
+    `TRUNCATE "user", session, account, verification, rate_limit CASCADE`,
+  );
+  vi.restoreAllMocks();
+});
+
 afterAll(async () => {
-  // Release the app's pool so the runner can exit.
-  const { closeDb } = await import("@/server/db/client");
   await closeDb();
 });
 
-describe("sign-up gate (S-03 AC2, AC3)", () => {
-  it("allows the allow-listed GitHub id", async () => {
-    expect(await allowListedUserGate({ githubId: ALLOWED })).toBe(true);
-  });
+describe("GitHub sign-in through Better Auth (S-03 AC2, AC3)", () => {
+  const base = process.env.BETTER_AUTH_URL!;
 
-  it("refuses other ids and a missing id", async () => {
-    expect(await allowListedUserGate({ githubId: "1" })).toBe(false);
-    expect(await allowListedUserGate({})).toBe(false);
-  });
-
-  it("creates no user row when Better Auth provisions a non-allow-listed GitHub user", async () => {
-    const ctx = await getAuth().$context;
-    await expect(
-      ctx.internalAdapter.createOAuthUser(
-        {
-          name: "Intruder",
-          email: "intruder@example.test",
-          emailVerified: true,
-          githubId: "999",
-        } as never,
-        { providerId: "github", accountId: "999" },
-      ),
-    ).rejects.toThrow();
-    expect(await countUsersWithGithubId("999")).toBe(0);
-  });
-
-  it("creates the user and account for the allow-listed id", async () => {
-    const ctx = await getAuth().$context;
-    const created = await ctx.internalAdapter.createOAuthUser(
+  it("refuses a non-allow-listed GitHub account, creates no user row and logs the attempt", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { location, cookies } = await signInWithFakeGithub(
+      getAuth().handler,
+      base,
       {
-        name: "Sergio",
-        email: "owner@example.test",
-        emailVerified: true,
-        githubId: ALLOWED,
-      } as never,
-      { providerId: "github", accountId: ALLOWED },
+        id: 999,
+        login: "intruder",
+        name: "Intruder",
+        email: "intruder@example.test",
+      },
     );
-    expect(created.user.id).toBeTruthy();
-    expect(await countUsersWithGithubId(ALLOWED)).toBe(1);
+    expect(location).toMatch(/^\/sign-in\?error=not_allowed/);
+    expect(cookies).not.toContain("session_token=");
+    expect(await sql(`SELECT id FROM "user"`)).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('"event":"auth.identity_refused"'),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('"githubId":"999"'),
+    );
+  });
+
+  it("signs in the allow-listed account and its session resolves to that user", async () => {
+    const { location, cookies } = await signInWithFakeGithub(
+      getAuth().handler,
+      base,
+      {
+        id: Number(ALLOWED),
+        login: "owner",
+        name: "Owner",
+        email: "owner@example.test",
+      },
+    );
+    expect(location).toBe("/");
+    const user = await getCurrentUser(new Headers({ cookie: cookies }));
+    expect(user?.name).toBe("Owner");
+    expect(
+      await sql(`SELECT account_id FROM account WHERE provider_id = 'github'`),
+    ).toEqual([{ account_id: ALLOWED }]);
+  });
+});
+
+describe("session cookie (S-03 AC4)", () => {
+  it("is HttpOnly and SameSite=Lax, and Secure on HTTPS", async () => {
+    const ctx = await getAuth().$context;
+    const options = ctx.authCookies.sessionToken.attributes;
+    expect(options.httpOnly).toBe(true);
+    expect(String(options.sameSite).toLowerCase()).toBe("lax");
+    // The test base URL is http://localhost; production and previews use https, where Better
+    // Auth sets Secure and the __Secure- prefix (see tests/support/session.ts).
+    expect(ctx.authCookies.sessionToken.name).toBe("better-auth.session_token");
   });
 });
 
@@ -77,6 +107,7 @@ describe("getCurrentUser (S-03 AC1, AC5)", () => {
   });
 
   it("returns null for a forged cookie", async () => {
+    await createUserWithSession({ databaseUrl, secret, githubId: ALLOWED });
     expect(await getCurrentUser(cookieHeaders("forged.token"))).toBeNull();
   });
 
@@ -87,11 +118,13 @@ describe("getCurrentUser (S-03 AC1, AC5)", () => {
       githubId: ALLOWED,
       name: "Owner",
     });
-    const user = await getCurrentUser(cookieHeaders(s.cookieValue));
-    expect(user?.id).toBe(s.userId);
+    expect(await getCurrentUser(cookieHeaders(s.cookieValue))).toMatchObject({
+      id: s.userId,
+      name: "Owner",
+    });
   });
 
-  it("returns null for a valid session whose GitHub id is no longer allow-listed", async () => {
+  it("returns null for a valid session whose GitHub id is not allow-listed", async () => {
     const s = await createUserWithSession({
       databaseUrl,
       secret,
@@ -118,6 +151,9 @@ describe("getCurrentUser (S-03 AC1, AC5)", () => {
     });
     await getAuth().api.signOut({ headers: cookieHeaders(s.cookieValue) });
     expect(await getCurrentUser(cookieHeaders(s.cookieValue))).toBeNull();
+    expect(
+      await sql(`SELECT id FROM session WHERE token = $1`, [s.token]),
+    ).toHaveLength(0);
   });
 });
 

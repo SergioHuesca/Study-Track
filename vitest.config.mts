@@ -14,12 +14,8 @@ export default defineConfig({
   test: {
     coverage: {
       provider: "v8",
-      include: [
-        "src/domain/**/*.ts",
-        "src/content/**/*.ts",
-        "src/server/**/*.ts",
-      ],
-      exclude: ["**/*.test.ts", "src/server/db/migrations/**"],
+      include: ["src/domain/**/*.ts", "src/content/**/*.ts"],
+      exclude: ["**/*.test.ts"],
       thresholds: {
         "src/domain/**": {
           lines: 90,

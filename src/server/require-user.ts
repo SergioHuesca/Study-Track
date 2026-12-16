@@ -7,6 +7,7 @@ import { getAuth } from "./auth";
 import { isAllowedGithubId, parseAllowedGithubIds } from "./auth-policy";
 import { getDb } from "./db/client";
 import { account } from "./db/schema";
+import { safeNextPath } from "./safe-next-path";
 
 export type CurrentUser = { id: string; name: string; image: string | null };
 
@@ -47,8 +48,14 @@ export async function getCurrentUser(
 
 /** For pages: redirects to /sign-in when there is no allow-listed session. */
 export async function requireUser(): Promise<CurrentUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
+  const requestHeaders = await headers();
+  const user = await getCurrentUser(requestHeaders);
+  if (!user) {
+    const next = safeNextPath(requestHeaders.get("x-pathname") ?? undefined);
+    redirect(
+      next === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(next)}`,
+    );
+  }
   return user;
 }
 

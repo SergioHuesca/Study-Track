@@ -1,5 +1,5 @@
 {
-  "id": "b76be69f-0557-40c8-aee8-431de409b1cb",
+  "id": "44a18373-cbfa-45d0-8d30-217304cc1b88",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -313,12 +313,6 @@
         },
         "image": {
           "name": "image",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "github_id": {
-          "name": "github_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false

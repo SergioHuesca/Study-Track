@@ -13,7 +13,11 @@ describe("safeNextPath", () => {
       "https://evil.example",
       "//evil.example",
       "/\\evil.example",
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/\u0000/evil.example",
       "/sign-in",
+      "/sign-in?next=/x",
       "weeks",
     ]) {
       expect(safeNextPath(v)).toBe("/");

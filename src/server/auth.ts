@@ -4,24 +4,38 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { oAuthProxy } from "better-auth/plugins/oauth-proxy";
 import { env } from "@/env";
-import { isAllowedGithubId, parseAllowedGithubIds } from "./auth-policy";
+import {
+  checkIdentity,
+  type IdentitySource,
+  parseAllowedGithubIds,
+} from "./auth-policy";
 import { getDb } from "./db/client";
 import * as schema from "./db/schema";
 
-/** Refuses to create any user whose GitHub id is not allow-listed (S-03 AC3). */
-export async function allowListedUserGate(
-  user: Record<string, unknown>,
-): Promise<boolean> {
-  const allowed = parseAllowedGithubIds(env().ALLOWED_GITHUB_IDS);
-  if (isAllowedGithubId(user.githubId, allowed)) return true;
-  console.warn(
-    JSON.stringify({
-      level: "warn",
-      event: "auth.signup_refused",
-      githubId: typeof user.githubId === "string" ? user.githubId : null,
-    }),
+/**
+ * Allow-list gate for every provider identity: user creation, account linking
+ * and every GitHub sign-in (S-03 AC2, AC3). Uses the raw GitHub profile id, which
+ * Better Auth passes on direct and oAuthProxy flows alike.
+ */
+export function allowListGate(source: IdentitySource) {
+  const rejection = checkIdentity(
+    source,
+    parseAllowedGithubIds(env().ALLOWED_GITHUB_IDS),
   );
-  return false;
+  if (rejection) {
+    const id = source.oauth?.profile?.id;
+    console.warn(
+      JSON.stringify({
+        level: "warn",
+        event: "auth.identity_refused",
+        action: source.action,
+        provider: source.oauth?.providerId ?? source.method,
+        githubId:
+          typeof id === "string" || typeof id === "number" ? String(id) : null,
+      }),
+    );
+  }
+  return rejection;
 }
 
 function trustedOrigins(): string[] {
@@ -49,13 +63,10 @@ function createAuth() {
       github: {
         clientId: e.GITHUB_CLIENT_ID,
         clientSecret: e.GITHUB_CLIENT_SECRET,
-        mapProfileToUser: (profile) => ({ githubId: String(profile.id) }),
       },
     },
     user: {
-      additionalFields: {
-        githubId: { type: "string", required: false },
-      },
+      validateUserInfo: ({ source }) => allowListGate(source),
     },
     account: {
       // Never attach a GitHub identity to an existing user by matching email.
@@ -66,14 +77,6 @@ function createAuth() {
       updateAge: 60 * 60 * 24, // refresh expiry at most once a day
     },
     rateLimit: { enabled: true, storage: "database" },
-    databaseHooks: {
-      user: {
-        create: {
-          before: async (user) =>
-            (await allowListedUserGate(user)) ? undefined : false,
-        },
-      },
-    },
     plugins: [
       ...(e.OAUTH_PROXY_SECRET
         ? [

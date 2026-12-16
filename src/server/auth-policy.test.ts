@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedGithubId, parseAllowedGithubIds } from "./auth-policy";
+import {
+  checkIdentity,
+  isAllowedGithubId,
+  NOT_ALLOWED,
+  parseAllowedGithubIds,
+} from "./auth-policy";
 
 describe("parseAllowedGithubIds", () => {
   it("parses a comma-separated list, ignoring spaces and empty entries", () => {
@@ -28,5 +33,50 @@ describe("isAllowedGithubId", () => {
     expect(isAllowedGithubId(undefined, allowed)).toBe(false);
     expect(isAllowedGithubId(null, allowed)).toBe(false);
     expect(isAllowedGithubId(["144957108"], allowed)).toBe(false);
+  });
+});
+
+describe("checkIdentity", () => {
+  const allowed = parseAllowedGithubIds("144957108");
+  const github = (id: unknown, action = "create-user") => ({
+    action,
+    method: "oauth",
+    oauth: { providerId: "github", profile: { id } },
+  });
+
+  it("allows the allow-listed GitHub profile for create, link and sign-in", () => {
+    for (const action of ["create-user", "link-account", "sign-in"]) {
+      expect(checkIdentity(github(144957108, action), allowed)).toBeUndefined();
+    }
+  });
+
+  it("rejects other GitHub ids, missing profiles, other providers and non-OAuth methods", () => {
+    expect(checkIdentity(github(1), allowed)).toEqual(NOT_ALLOWED);
+    expect(
+      checkIdentity(
+        {
+          action: "create-user",
+          method: "oauth",
+          oauth: { providerId: "github" },
+        },
+        allowed,
+      ),
+    ).toEqual(NOT_ALLOWED);
+    expect(
+      checkIdentity(
+        {
+          action: "create-user",
+          method: "oauth",
+          oauth: { providerId: "google", profile: { id: 144957108 } },
+        },
+        allowed,
+      ),
+    ).toEqual(NOT_ALLOWED);
+    expect(
+      checkIdentity(
+        { action: "create-user", method: "email-password" },
+        allowed,
+      ),
+    ).toEqual(NOT_ALLOWED);
   });
 });

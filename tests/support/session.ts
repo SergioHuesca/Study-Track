@@ -9,6 +9,13 @@ import { Client } from "pg";
 
 export const SESSION_COOKIE = "better-auth.session_token";
 
+/** Better Auth prefixes cookies with __Secure- when the app runs on HTTPS (previews, production). */
+export function sessionCookieName(baseUrl: string): string {
+  return baseUrl.startsWith("https://")
+    ? `__Secure-${SESSION_COOKIE}`
+    : SESSION_COOKIE;
+}
+
 export type SeededSession = {
   userId: string;
   token: string;
@@ -35,13 +42,8 @@ export async function createUserWithSession(opts: {
     if (!userId) {
       userId = randomUUID();
       await client.query(
-        `INSERT INTO "user" (id, name, email, email_verified, github_id) VALUES ($1, $2, $3, true, $4)`,
-        [
-          userId,
-          opts.name ?? "Test User",
-          `${userId}@example.test`,
-          opts.githubId,
-        ],
+        `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, $2, $3, true)`,
+        [userId, opts.name ?? "Test User", `${userId}@example.test`],
       );
       await client.query(
         `INSERT INTO account (id, account_id, provider_id, user_id) VALUES ($1, $2, 'github', $3)`,
@@ -68,6 +70,9 @@ export async function createUserWithSession(opts: {
   }
 }
 
-export function cookieHeaders(cookieValue: string): Headers {
-  return new Headers({ cookie: `${SESSION_COOKIE}=${cookieValue}` });
+export function cookieHeaders(
+  cookieValue: string,
+  cookieName: string = SESSION_COOKIE,
+): Headers {
+  return new Headers({ cookie: `${cookieName}=${cookieValue}` });
 }

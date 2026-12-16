@@ -8,15 +8,13 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-// Better Auth tables (shape from better-auth 1.7 getAuthTables), plus `github_id`.
+// Better Auth tables (shape from better-auth 1.7 getAuthTables).
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
-  /** Numeric GitHub id from the OAuth profile; used only by the sign-up gate. */
-  githubId: text("github_id"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

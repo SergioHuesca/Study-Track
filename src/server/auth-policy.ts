@@ -25,3 +25,30 @@ export function isAllowedGithubId(
     return false;
   return allowed.has(String(githubId));
 }
+
+export type IdentitySource = {
+  action: string;
+  method: string;
+  oauth?: { providerId: string; profile?: Record<string, unknown> } | undefined;
+};
+
+export const NOT_ALLOWED = {
+  error: "not_allowed",
+  errorDescription: "This account cannot use Study-Track.",
+} as const;
+
+/**
+ * Decides whether an incoming identity may create a user, link an account or
+ * sign in. Only GitHub identities whose raw profile id is allow-listed pass.
+ * Returns undefined to allow, or a rejection.
+ */
+export function checkIdentity(
+  source: IdentitySource,
+  allowed: ReadonlySet<string>,
+): typeof NOT_ALLOWED | undefined {
+  const isGithub =
+    source.method === "oauth" && source.oauth?.providerId === "github";
+  if (isGithub && isAllowedGithubId(source.oauth?.profile?.id, allowed))
+    return undefined;
+  return NOT_ALLOWED;
+}
