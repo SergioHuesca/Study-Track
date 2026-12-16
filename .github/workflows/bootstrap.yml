@@ -1,0 +1,79 @@
+name: bootstrap
+
+# One-time (idempotent) setup after the accounts exist: preview database branch,
+# Vercel environment variables, automation bypass, then the first production release.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release main to production after setup (needs your approval)
+        type: boolean
+        default: true
+      reset_preview:
+        description: Empty and re-seed the preview database (never production)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Not the "release" group: the called release workflow holds that one.
+concurrency:
+  group: bootstrap
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  VERCEL_TELEMETRY_DISABLED: "1"
+
+jobs:
+  setup:
+    name: Set up environments
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      PRODUCTION_URL: ${{ secrets.PRODUCTION_URL }}
+      OAUTH_GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+      OAUTH_GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+      ALLOWED_GITHUB_IDS: ${{ vars.ALLOWED_GITHUB_IDS || '144957108' }}
+      STAGING_ALIAS: ${{ vars.STAGING_ALIAS || 'study-track-staging-sergio.vercel.app' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Preview branch and Vercel environment variables
+        run: pnpm exec tsx scripts/ops/cli.ts bootstrap-env
+      - name: Automation bypass secret
+        run: pnpm exec tsx scripts/ops/cli.ts ensure-bypass
+      # bootstrap-env already empties a newly created preview branch.
+      - name: Empty the preview database
+        if: inputs.reset_preview
+        run: pnpm exec tsx scripts/ops/cli.ts reset-preview
+      - name: Migrate the preview database
+        run: pnpm exec tsx scripts/ops/cli.ts with-db preview -- pnpm exec tsx scripts/migrate.ts
+      - name: Seed the preview database
+        run: pnpm exec tsx scripts/ops/cli.ts with-db preview -- pnpm exec tsx scripts/seed.ts
+        env:
+          SEED_ALLOWED: "1"
+
+  release:
+    name: Release
+    needs: setup
+    if: inputs.release
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      issues: write

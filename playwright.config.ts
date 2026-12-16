@@ -12,6 +12,8 @@ export const E2E_ENV = {
   GITHUB_CLIENT_ID: "e2e-client-id",
   GITHUB_CLIENT_SECRET: "e2e-client-secret",
   ALLOWED_GITHUB_IDS: "144957108",
+  // Stands in for the Vercel system variable so the deep health check can be tested.
+  VERCEL_AUTOMATION_BYPASS_SECRET: "e2e-health-check-token",
 };
 
 export default defineConfig({

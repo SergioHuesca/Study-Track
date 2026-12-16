@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isOAuthProxyCompletion,
   checkIdentity,
   isAllowedGithubId,
   NOT_ALLOWED,
@@ -79,4 +80,21 @@ describe("checkIdentity", () => {
       ),
     ).toEqual(NOT_ALLOWED);
   });
+});
+
+describe("isOAuthProxyCompletion", () => {
+  it.each([
+    "/api/auth/callback/github/oauth-proxy",
+    "/api/auth/callback/github/oauth-proxy/",
+    "/api/auth/callback/oauth-proxy/oauth-proxy",
+    "/api/auth/oauth-proxy-callback",
+    "/api/auth/callback/github%2FOAuth-Proxy",
+    "/api/auth//callback/github/oauth-proxy",
+  ])("matches %s", (p) => expect(isOAuthProxyCompletion(p)).toBe(true));
+
+  it.each([
+    "/api/auth/callback/github",
+    "/api/auth/sign-in/social",
+    "/api/auth/get-session",
+  ])("leaves %s alone", (p) => expect(isOAuthProxyCompletion(p)).toBe(false));
 });

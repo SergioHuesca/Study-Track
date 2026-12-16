@@ -1,0 +1,102 @@
+name: release
+
+# Production deploys only through here (S-02 AC2), after Sergio accepts the sprint.
+# The production environment requires his approval and allows only main.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  VERCEL_TELEMETRY_DISABLED: "1"
+
+jobs:
+  release:
+    name: Release to production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      issues: write
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      PRODUCTION_URL: ${{ secrets.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Automation bypass secret
+        run: pnpm exec tsx scripts/ops/cli.ts ensure-bypass
+      - name: Record the live deployment (rollback target)
+        id: previous
+        run: |
+          url="$(pnpm exec tsx scripts/ops/cli.ts production-deployment)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Live production: ${url:-none yet}"
+      # Build first, without taking the production domain, so a broken build changes
+      # nothing. The database is only touched once a deployable build exists.
+      - name: Build a production deployment (not yet live)
+        id: deploy
+        run: |
+          url="$(pnpm exec vercel deploy --prod --skip-domain --yes --archive=tgz --token="$VERCEL_TOKEN")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Built $url"
+      - name: Snapshot the production database
+        run: pnpm exec tsx scripts/ops/cli.ts snapshot "r${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA::7}"
+      - name: Migrate production
+        run: pnpm exec tsx scripts/ops/cli.ts with-db production -- pnpm exec tsx scripts/migrate.ts
+      - name: Smoke test the new deployment
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: pnpm exec tsx scripts/ops/cli.ts smoke "$DEPLOY_URL"
+      - name: Promote it to production
+        id: promote
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: pnpm exec vercel promote "$DEPLOY_URL" --yes --timeout=3m --token="$VERCEL_TOKEN"
+      - name: Smoke test production
+        run: pnpm exec tsx scripts/ops/cli.ts smoke "$PRODUCTION_URL"
+      - name: Prune old snapshots
+        run: pnpm exec tsx scripts/ops/cli.ts prune-snapshots
+      # Only when the domain may have moved: before promote, production never changed.
+      - name: Roll back
+        id: rollback
+        if: >-
+          (failure() || cancelled())
+          && contains(fromJSON('["success","failure","cancelled"]'), steps.promote.outcome)
+          && steps.previous.outputs.url != ''
+        env:
+          PREVIOUS_DEPLOYMENT: ${{ steps.previous.outputs.url }}
+        run: pnpm exec vercel rollback "$PREVIOUS_DEPLOYMENT" --yes --timeout=3m --token="$VERCEL_TOKEN"
+      - name: Open an incident
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PROMOTE: ${{ steps.promote.outcome || 'not run' }}
+          ROLLBACK: ${{ steps.rollback.outcome || 'not run' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/labels" -f name=incident -f color=d73a4a >/dev/null 2>&1 || true
+          gh api "repos/$GITHUB_REPOSITORY/issues" \
+            -f title="Release failed: ${GITHUB_SHA::7}" \
+            -f body="The release workflow failed or was cancelled: $RUN_URL. Promote: $PROMOTE. Rollback: $ROLLBACK (only runs if promote started). A failed rollback, or a migration that ran, needs docs/runbook.md (Failed release)." \
+            -f "labels[]=incident"

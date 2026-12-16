@@ -1,5 +1,10 @@
 # One-time setup (Sergio, about 20 minutes)
 
+> Done on Dec 16, 2026. Kept as the record of what exists; see `docs/runbook.md` for operations.
+> The bypass secret is no longer stored in GitHub: workflows create and read it through the Vercel API.
+> Keep Vercel **Git Fork Protection** on (Project → Settings → Git; on by default), so pull
+> requests from forks never build with preview secrets.
+
 These steps need your accounts, so only you can do them. Everything stays on free plans.
 After this, every deploy and database change runs from GitHub Actions.
 
@@ -23,7 +28,7 @@ Don't use the Neon integration inside Vercel. It copies production data into eve
    - The first deploy may fail because env vars are missing. That's expected.
 2. Project → Settings → **Deployment Protection**:
    - Keep *Vercel Authentication* on for previews.
-   - Under *Protection Bypass for Automation*, create a secret and copy it.
+   - *Protection Bypass for Automation*: nothing to do; the workflows create it.
 3. Project → Settings → **General**: copy the **Project ID**.
 4. Team / account settings: copy the **Team ID** (on Hobby it's your account ID).
 5. Account settings → **Tokens**: create a token named `study-track-github`, scoped to your account. Set it to expire after 1 year.
@@ -51,7 +56,6 @@ Then generate a client secret and copy the **Client ID** and **Client secret**.
 | `VERCEL_TOKEN` | Vercel token (2.5) |
 | `VERCEL_ORG_ID` | Vercel team/account ID (2.4) |
 | `VERCEL_PROJECT_ID` | Vercel project ID (2.3) |
-| `VERCEL_AUTOMATION_BYPASS_SECRET` | Bypass secret (2.2) |
 | `OAUTH_GITHUB_CLIENT_ID` | OAuth client ID (3) |
 | `OAUTH_GITHUB_CLIENT_SECRET` | OAuth client secret (3) |
 | `PRODUCTION_URL` | Production URL (2.6), no trailing slash |
@@ -69,7 +73,7 @@ Claude can't change repository settings, so please set these:
 
 1. Go to <https://github.com/SergioHuesca/Study-Track/settings/branches>, then **Add branch ruleset** (or **Add rule**) for `main`:
    - Require a pull request before merging, with 0 approvals required (Claude merges reviewed PRs you approved in principle)
-   - Require status checks to pass and the branch to be up to date. Checks: `Static checks`, `Unit tests`, `Integration tests`, `Build`, `CodeQL (JavaScript/TypeScript)`
+   - Require status checks to pass and the branch to be up to date. Checks: `Static checks`, `Unit tests`, `Integration tests`, `E2E tests`, `Build`, `CodeQL (JavaScript/TypeScript)`
    - Require linear history and conversation resolution
    - Block force pushes and deletions
 2. Go to <https://github.com/SergioHuesca/Study-Track/settings/security_analysis> and turn on:
