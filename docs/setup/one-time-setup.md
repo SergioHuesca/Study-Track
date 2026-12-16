@@ -63,6 +63,20 @@ Then tell Claude in the project thread "secrets are in". A `bootstrap` workflow 
 - set every Vercel environment variable
 - run the first production deploy, which waits for your approval
 
+## 5. Protect the repo (2 minutes)
+
+Claude can't change repository settings, so please set these:
+
+1. Go to <https://github.com/SergioHuesca/Study-Track/settings/branches>, then **Add branch ruleset** (or **Add rule**) for `main`:
+   - Require a pull request before merging, with 0 approvals required (Claude merges reviewed PRs you approved in principle)
+   - Require status checks to pass and the branch to be up to date. Checks: `Static checks`, `Unit tests`, `Integration tests`, `Build`, `CodeQL (JavaScript/TypeScript)`
+   - Require linear history and conversation resolution
+   - Block force pushes and deletions
+2. Go to <https://github.com/SergioHuesca/Study-Track/settings/security_analysis> and turn on:
+   - Secret scanning with **push protection**
+   - Dependabot alerts and security updates
+   - Private vulnerability reporting
+
 ## Why the values go here
 
 - The repo is public, so secrets can never live in code.
