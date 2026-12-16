@@ -10,36 +10,25 @@ export function requireEnv(name: string): string {
   return value;
 }
 
-/** Tells GitHub Actions to redact a value from all later log output. */
+/**
+ * Tells GitHub Actions to redact a value from all later log output. The runner consumes
+ * the `::add-mask::` command; it is never shown in the log.
+ */
 export function mask(value: string) {
-  if (process.env.GITHUB_ACTIONS && value) console.log(`::add-mask::${value}`);
+  if (process.env.GITHUB_ACTIONS && value)
+    process.stdout.write(`::add-mask::${value}\n`);
 }
 
 /** Masks a connection string and its password, raw and URL-decoded. */
 export function maskUrl(value: string) {
   mask(value);
   try {
-    const { password } = new URL(value);
-    mask(password);
-    mask(decodeURIComponent(password));
+    const secretPart = new URL(value).password;
+    mask(secretPart);
+    mask(decodeURIComponent(secretPart));
   } catch {
     // Not a URL: the whole value is already masked.
   }
-}
-
-/** Exports a variable (masked unless `secret: false`) to later steps of the same job. */
-export async function exportToJob(
-  name: string,
-  value: string,
-  { secret = true }: { secret?: boolean } = {},
-) {
-  if (secret) maskUrl(value);
-  const file = process.env.GITHUB_ENV;
-  if (!file)
-    throw new Error("GITHUB_ENV is not set (run inside GitHub Actions)");
-  if (/[\r\n]/.test(value)) throw new Error(`${name} contains a newline`);
-  const { appendFile } = await import("node:fs/promises");
-  await appendFile(file, `${name}=${value}\n`);
 }
 
 async function request<T>(

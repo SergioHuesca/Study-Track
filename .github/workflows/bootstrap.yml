@@ -56,16 +56,15 @@ jobs:
       - name: Preview branch and Vercel environment variables
         run: pnpm exec tsx scripts/ops/cli.ts bootstrap-env
       - name: Automation bypass secret
-        run: pnpm exec tsx scripts/ops/cli.ts export-bypass
-      # A new schema-only branch has production's tables but not drizzle's journal, so
-      # it is emptied once and migrated from zero.
+        run: pnpm exec tsx scripts/ops/cli.ts ensure-bypass
+      # bootstrap-env already empties a newly created preview branch.
       - name: Empty the preview database
-        if: env.PREVIEW_CREATED == 'true' || inputs.reset_preview
+        if: inputs.reset_preview
         run: pnpm exec tsx scripts/ops/cli.ts reset-preview
-      - name: Migrate and seed the preview database
-        run: pnpm exec tsx scripts/ops/cli.ts export-db-url preview
-      - run: pnpm exec tsx scripts/migrate.ts
-      - run: pnpm exec tsx scripts/seed.ts
+      - name: Migrate the preview database
+        run: pnpm exec tsx scripts/ops/cli.ts with-db preview -- pnpm exec tsx scripts/migrate.ts
+      - name: Seed the preview database
+        run: pnpm exec tsx scripts/ops/cli.ts with-db preview -- pnpm exec tsx scripts/seed.ts
         env:
           SEED_ALLOWED: "1"
 

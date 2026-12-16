@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
-import { exportToJob, mask, maskUrl, requireEnv } from "./api";
+import { mask, maskUrl, requireEnv } from "./api";
 import { missingEnvVars, planEnvVars } from "./env-plan";
 import {
   type Change,
@@ -35,6 +35,25 @@ const secret = () => {
   mask(value);
   return value;
 };
+
+/** Empties the preview database. Refuses any branch that is Neon's default (production). */
+async function resetPreview() {
+  const branch = await previewBranchOnly();
+  const url = await connectionUri(branch.id, { pooled: false });
+  maskUrl(url);
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query(`BEGIN;
+      DROP SCHEMA IF EXISTS drizzle CASCADE;
+      DROP SCHEMA IF EXISTS public CASCADE;
+      CREATE SCHEMA public;
+      COMMIT;`);
+  } finally {
+    await client.end();
+  }
+  console.log(`Preview database on branch ${branch.name} emptied.`);
+}
 
 async function branchFor(target: string) {
   if (target === "production") return defaultBranch();
@@ -68,8 +87,9 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
         oauthProxySecret: secret(),
       },
     });
-    if (preview.created)
-      await exportToJob("PREVIEW_CREATED", "true", { secret: false });
+    // A new schema-only branch has production's tables but no drizzle journal,
+    // so it is emptied once and migrated from zero.
+    if (preview.created) await resetPreview();
     const missing = missingEnvVars(plan, await listEnv());
     for (const e of missing) {
       await createEnv(e);
@@ -82,32 +102,39 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     );
   },
 
-  /** Exports a direct DATABASE_URL for migrations to later steps of the job. */
-  async "export-db-url"([target = ""]) {
+  /**
+   * Runs a command with a direct DATABASE_URL for the target branch in its environment.
+   * The URL lives only in that child process, never in the job environment or a file.
+   * Usage: with-db <production|preview> -- <command> [args]
+   */
+  async "with-db"([target = "", sep, cmd, ...rest]) {
+    if (sep !== "--" || !cmd)
+      throw new Error(
+        "Usage: with-db <production|preview> -- <command> [args]",
+      );
     const branch = await branchFor(target);
-    await exportToJob(
-      "DATABASE_URL",
-      await connectionUri(branch.id, { pooled: false }),
-    );
-    console.log(`DATABASE_URL exported for the ${target} branch.`);
+    const url = await connectionUri(branch.id, { pooled: false });
+    maskUrl(url);
+    execFileSync(cmd, rest, {
+      stdio: "inherit",
+      env: { ...process.env, DATABASE_URL: url },
+    });
   },
 
-  /** Exports the Vercel automation bypass secret (created on first use). */
-  async "export-bypass"() {
-    await exportToJob(
-      "VERCEL_AUTOMATION_BYPASS_SECRET",
-      await ensureAutomationBypass(),
-    );
-    console.log("Automation bypass secret exported.");
+  /** Creates the Vercel automation bypass secret if missing (before any deploy). */
+  async "ensure-bypass"() {
+    mask(await ensureAutomationBypass());
+    console.log("Automation bypass secret is in place.");
   },
 
-  /** Records the live production deployment so a failed release can roll back to it. */
-  async "export-production-deployment"() {
+  /**
+   * Prints the deployment production serves now (a *.vercel.app host), for the workflow
+   * to keep as the rollback target. Prints nothing if there is none yet.
+   */
+  async "production-deployment"() {
     const url = await currentProductionDeployment();
-    await exportToJob("PREVIOUS_DEPLOYMENT", url ?? "", { secret: false });
-    console.log(
-      url ? `Live production: ${url}` : "No production deployment yet.",
-    );
+    if (url && /^[a-z0-9-]+\.vercel\.app$/.test(url)) console.log(url);
+    else if (url) throw new Error("Unexpected production deployment host");
   },
 
   /** Snapshots production before a release migration. */
@@ -131,25 +158,13 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
    * Needed once after the schema-only branch is created, and to reset previews.
    */
   async "reset-preview"() {
-    const branch = await previewBranchOnly();
-    const url = await connectionUri(branch.id, { pooled: false });
-    maskUrl(url);
-    const client = new Client({ connectionString: url });
-    await client.connect();
-    try {
-      await client.query(`BEGIN;
-        DROP SCHEMA IF EXISTS drizzle CASCADE;
-        DROP SCHEMA IF EXISTS public CASCADE;
-        CREATE SCHEMA public;
-        COMMIT;`);
-    } finally {
-      await client.end();
-    }
-    console.log(`Preview database on branch ${branch.name} emptied.`);
+    await resetPreview();
   },
 
   async smoke([url = ""]) {
-    await smoke(url, requireEnv("VERCEL_AUTOMATION_BYPASS_SECRET"));
+    const bypass = await ensureAutomationBypass();
+    mask(bypass);
+    await smoke(url, bypass);
   },
 
   /**

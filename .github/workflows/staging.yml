@@ -54,7 +54,7 @@ jobs:
         if: steps.head.outputs.current == 'true'
       - name: Automation bypass secret
         if: steps.head.outputs.current == 'true'
-        run: pnpm exec tsx scripts/ops/cli.ts export-bypass
+        run: pnpm exec tsx scripts/ops/cli.ts ensure-bypass
       - name: Deploy (preview build migrates the preview database)
         if: steps.head.outputs.current == 'true'
         id: deploy
