@@ -8,31 +8,60 @@ export const DEFAULT_SETTINGS = {
   timeZone: "Asia/Tokyo",
 } as const;
 
-export function isValidTimeZone(tz: string): boolean {
-  if (!tz) return false;
+const MIN_DATE = "2024-01-01";
+const MAX_DATE = "2035-12-31";
+
+/**
+ * The canonical IANA name for a zone Intl accepts (e.g. "Asia/Calcutta" → "Asia/Kolkata"
+ * where the runtime canonicalises), or null if it is not a valid zone.
+ */
+export function canonicalTimeZone(tz: unknown): string | null {
+  if (
+    typeof tz !== "string" ||
+    tz.length === 0 ||
+    tz.length > 64 ||
+    !/^[A-Za-z0-9_+\-/]+$/.test(tz)
+  )
+    return null;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return Intl.supportedValuesOf("timeZone").includes(tz) || tz === "UTC";
+    return new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions()
+      .timeZone;
   } catch {
-    return false;
+    return null;
   }
 }
 
-const localDate = z.string().refine(isValidLocalDate, "Enter a valid date");
+export function isValidTimeZone(tz: unknown): boolean {
+  return canonicalTimeZone(tz) !== null;
+}
+
+const localDate = z
+  .string({ message: "Enter a date" })
+  .refine(isValidLocalDate, "Enter a valid date")
+  .refine(
+    (d) => !isValidLocalDate(d) || (d >= MIN_DATE && d <= MAX_DATE),
+    "Choose a date between 2024 and 2035",
+  );
 
 export const settingsInputSchema = z
   .object({
-    timeZone: z.string().refine(isValidTimeZone, "Choose a valid time zone"),
+    timeZone: z
+      .string({ message: "Choose a time zone" })
+      .refine(isValidTimeZone, "Choose a valid time zone")
+      .transform((tz) => canonicalTimeZone(tz) ?? tz),
     planStart: localDate.refine(
       (d) => !isValidLocalDate(d) || isoWeekday(d) === 1,
       "The plan must start on a Monday",
     ),
     examDate: localDate,
-    weeklyGoalMinutes: z.coerce
-      .number({ message: "Enter the weekly goal in minutes" })
-      .int("Use whole minutes")
-      .min(30, "The weekly goal must be at least 30 minutes")
-      .max(3000, "The weekly goal can be at most 3000 minutes"),
+    weeklyGoalMinutes: z.preprocess(
+      (v) => (v === "" || v === null || v === undefined ? undefined : v),
+      z.coerce
+        .number({ message: "Enter the weekly goal in minutes" })
+        .int("Use whole minutes")
+        .min(30, "The weekly goal must be at least 30 minutes")
+        .max(3000, "The weekly goal can be at most 3000 minutes"),
+    ),
   })
   .refine(
     (s) =>

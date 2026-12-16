@@ -1,5 +1,5 @@
 {
-  "id": "ff18ece4-753e-4334-b690-aff8835e617c",
+  "id": "1b6b9b45-f8f3-4bbf-bf5d-bf0f6e122c8d",
   "prevId": "44a18373-cbfa-45d0-8d30-217304cc1b88",
   "version": "7",
   "dialect": "postgresql",
@@ -373,7 +373,20 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "settings_exam_after_start": {
+          "name": "settings_exam_after_start",
+          "value": "\"settings\".\"exam_date\" > \"settings\".\"plan_start\""
+        },
+        "settings_start_monday": {
+          "name": "settings_start_monday",
+          "value": "extract(isodow from \"settings\".\"plan_start\") = 1"
+        },
+        "settings_time_zone_len": {
+          "name": "settings_time_zone_len",
+          "value": "char_length(\"settings\".\"time_zone\") BETWEEN 1 AND 64"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.user": {

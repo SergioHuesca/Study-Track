@@ -107,3 +107,29 @@ describe("settings repository (S-20)", () => {
     expect(await sql(`SELECT 1 FROM daily_visit`)).toHaveLength(0);
   });
 });
+
+describe("settings constraints (defence in depth)", () => {
+  const insert = (examDate: string, planStart: string, timeZone = "UTC") =>
+    sql(
+      `INSERT INTO settings (user_id, exam_date, plan_start, time_zone) VALUES ($1, $2, $3, $4)`,
+      [userId, examDate, planStart, timeZone],
+    );
+
+  it("refuses an exam date on or before the plan start", async () => {
+    await expect(insert("2027-01-04", "2027-01-04")).rejects.toThrow(
+      /settings_exam_after_start/,
+    );
+  });
+
+  it("refuses a plan start that is not a Monday", async () => {
+    await expect(insert("2027-06-18", "2027-01-05")).rejects.toThrow(
+      /settings_start_monday/,
+    );
+  });
+
+  it("refuses an over-long time zone", async () => {
+    await expect(
+      insert("2027-06-18", "2027-01-04", "X".repeat(65)),
+    ).rejects.toThrow(/settings_time_zone_len/);
+  });
+});

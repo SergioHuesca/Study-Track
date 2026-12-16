@@ -107,17 +107,31 @@ export const rateLimit = pgTable("rate_limit", {
 
 // --- Study-Track tables (docs/03 §3). All user_id FKs cascade on delete. ---
 
-export const settings = pgTable("settings", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
-  examDate: date("exam_date").notNull(),
-  planStart: date("plan_start").notNull(),
-  timeZone: text("time_zone").notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const settings = pgTable(
+  "settings",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    examDate: date("exam_date").notNull(),
+    planStart: date("plan_start").notNull(),
+    timeZone: text("time_zone").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check("settings_exam_after_start", sql`${t.examDate} > ${t.planStart}`),
+    check(
+      "settings_start_monday",
+      sql`extract(isodow from ${t.planStart}) = 1`,
+    ),
+    check(
+      "settings_time_zone_len",
+      sql`char_length(${t.timeZone}) BETWEEN 1 AND 64`,
+    ),
+  ],
+);
 
 /** Goal history: a week uses the row in effect on its Monday, so past weeks keep their goal. */
 export const weeklyGoal = pgTable(

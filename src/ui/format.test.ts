@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatLocalDate, plural } from "./format";
+import { formatLocalDate, formatMinutes, plural } from "./format";
 
 describe("formatLocalDate", () => {
   it("formats the calendar date without shifting it by a time zone", () => {
@@ -15,5 +15,14 @@ describe("plural", () => {
     expect(plural(1, "day")).toBe("1 day");
     expect(plural(18, "day")).toBe("18 days");
     expect(plural(2, "activity", "activities")).toBe("2 activities");
+  });
+});
+
+describe("formatMinutes", () => {
+  it("formats hours and minutes", () => {
+    expect(formatMinutes(360)).toBe("6 h");
+    expect(formatMinutes(100)).toBe("1 h 40 min");
+    expect(formatMinutes(45)).toBe("45 min");
+    expect(formatMinutes(0)).toBe("0 min");
   });
 });

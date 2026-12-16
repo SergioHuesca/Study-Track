@@ -18,13 +18,34 @@ import type {
 } from "./schema";
 
 export const domains: Domain[] = [
-  { id: 1, name: "Infraestructura de Red y Conectividad", weight: 25 },
-  { id: 2, name: "Conmutación (Switching) y Acceso a la Red", weight: 25 },
-  { id: 3, name: "Enrutamiento IP (IP Routing)", weight: 20 },
-  { id: 4, name: "Servicios de Red y Seguridad", weight: 20 },
+  {
+    id: 1,
+    name: "Infraestructura de Red y Conectividad",
+    shortName: "Infraestructura",
+    weight: 25,
+  },
+  {
+    id: 2,
+    name: "Conmutación (Switching) y Acceso a la Red",
+    shortName: "Conmutación",
+    weight: 25,
+  },
+  {
+    id: 3,
+    name: "Enrutamiento IP (IP Routing)",
+    shortName: "Enrutamiento",
+    weight: 20,
+  },
+  {
+    id: 4,
+    name: "Servicios de Red y Seguridad",
+    shortName: "Servicios y Seguridad",
+    weight: 20,
+  },
   {
     id: 5,
     name: "Inteligencia Artificial, Operaciones y Gestión de Red",
+    shortName: "IA y Operaciones",
     weight: 10,
   },
 ];
@@ -44,6 +65,7 @@ function itemsFor(week: number) {
       id: `${w}-video-day${pad(day)}`,
       kind: "video",
       title: `Jeremy's IT Lab — Day ${day}: ${title}`,
+      lang: "en",
       domainId,
     }),
     videoExtra: (

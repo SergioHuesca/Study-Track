@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalTimeZone,
   DEFAULT_SETTINGS,
   isValidTimeZone,
   settingsInputSchema,
@@ -55,11 +56,22 @@ describe("settingsInputSchema (S-20, S-06 AC2)", () => {
   });
 });
 
-describe("isValidTimeZone", () => {
-  it("accepts IANA zones and UTC, refuses junk", () => {
+describe("time zones", () => {
+  it("accepts IANA zones, UTC and legacy aliases; refuses junk", () => {
     expect(isValidTimeZone("Asia/Tokyo")).toBe(true);
     expect(isValidTimeZone("UTC")).toBe(true);
+    expect(isValidTimeZone("Asia/Calcutta")).toBe(true);
     expect(isValidTimeZone("")).toBe(false);
     expect(isValidTimeZone("Not/AZone")).toBe(false);
+    expect(isValidTimeZone("x".repeat(65))).toBe(false);
+    expect(isValidTimeZone("Asia/Tokyo; DROP")).toBe(false);
+    expect(isValidTimeZone(42)).toBe(false);
+  });
+
+  it("stores the canonical name", () => {
+    expect(canonicalTimeZone("Asia/Tokyo")).toBe("Asia/Tokyo");
+    expect(
+      settingsInputSchema.parse({ ...valid, timeZone: "Asia/Tokyo" }).timeZone,
+    ).toBe("Asia/Tokyo");
   });
 });

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { supportedTimeZones } from "@/domain/time-zones";
 import { getSettings } from "@/server/repositories/settings";
 import { requireUser } from "@/server/require-user";
 import { OnboardingForm } from "./onboarding-form";
@@ -9,7 +10,7 @@ export const metadata: Metadata = { title: "Set up · Study-Track" };
 export default async function OnboardingPage() {
   const user = await requireUser();
   if (await getSettings(user.id)) redirect("/");
-  const timeZones = [...Intl.supportedValuesOf("timeZone"), "UTC"];
+  const timeZones = [...supportedTimeZones().list];
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-6 py-12">

@@ -9,7 +9,10 @@ CREATE TABLE "settings" (
 	"exam_date" date NOT NULL,
 	"plan_start" date NOT NULL,
 	"time_zone" text NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "settings_exam_after_start" CHECK ("settings"."exam_date" > "settings"."plan_start"),
+	CONSTRAINT "settings_start_monday" CHECK (extract(isodow from "settings"."plan_start") = 1),
+	CONSTRAINT "settings_time_zone_len" CHECK (char_length("settings"."time_zone") BETWEEN 1 AND 64)
 );
 --> statement-breakpoint
 CREATE TABLE "weekly_goal" (
