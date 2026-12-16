@@ -27,11 +27,6 @@ async function sql<T = Record<string, unknown>>(
   }
 }
 
-const githubSource = (id: unknown) => ({
-  method: "oauth",
-  oauth: { providerId: "github", profile: { id } },
-});
-
 beforeEach(async () => {
   await sql(
     `TRUNCATE "user", session, account, verification, rate_limit CASCADE`,
