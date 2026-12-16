@@ -18,8 +18,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every page is private and per-request (and the CSP needs a per-request nonce),
+  // so Cache Components and partial prefetching stay off (ADR 0003).
   turbopack: {
     rules: {
       "*.css": {
