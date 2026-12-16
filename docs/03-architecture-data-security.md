@@ -127,9 +127,12 @@ Privacy: no analytics or third-party trackers. Logs never contain notes, tokens 
 | --- | --- | --- | --- |
 | Local | localhost:3000 | Docker Postgres 17 (`docker compose up`) | `pnpm dev` |
 | CI | — | Postgres 17 service container, pinned image | every PR / push |
-| Preview | `*.vercel.app`, Deployment Protection on | Neon `preview` branch; preview build runs `db:migrate` (only when `VERCEL_ENV=preview`) | every PR (Vercel Git) |
-| Staging | stable `*-staging.vercel.app` alias, protected | Neon `preview` | every merge to `main` (CI `vercel deploy`, non-prod) |
-| Production | Vercel production domain (custom domain optional, paid → ask) | Neon `main` | `release` workflow, run after Sergio accepts the sprint |
+| Preview | `*.vercel.app`, Deployment Protection on | Neon `preview` branch (schema-only root branch); preview build runs migrate + seed (only when `VERCEL_ENV=preview`) | every PR (Vercel Git) |
+| Staging | `study-track-staging-sergio.vercel.app` alias, protected | Neon `preview` | every green push to `main` (`staging` workflow) |
+| Production | `study-track-orcin-theta.vercel.app` (custom domain optional, paid → ask) | Neon default branch (`production`) | `release` workflow, run after Sergio accepts the sprint |
+
+Region: Neon has no Tokyo region, so the database is in AWS Singapore and Vercel functions
+run in `sin1` next to it (ADR 0004).
 
 **Preview sign-in:** a GitHub OAuth app accepts one callback host, and preview hosts change per
 deployment. Better Auth's `oAuthProxy` plugin routes the GitHub callback through production
@@ -140,7 +143,8 @@ runner-minted session cookie.
 
 Env vars (validated at boot in `src/env.ts`; the app fails fast if one is missing):
 `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GITHUB_CLIENT_ID`,
-`GITHUB_CLIENT_SECRET`, `ALLOWED_GITHUB_IDS`, `OAUTH_PROXY_SECRET`.
+`GITHUB_CLIENT_SECRET`, `ALLOWED_GITHUB_IDS`, `OAUTH_PROXY_SECRET`, `AUTH_TRUSTED_ORIGINS`.
+The `bootstrap` workflow sets them in Vercel (`scripts/ops/env-plan.ts`); see `docs/runbook.md`.
 
 Free-tier limits to watch: Neon Free ≈ 100 CU-hours/month, compute suspends after 5 min idle
 (first request after idle is slower), 10 branches; Vercel Hobby is non-commercial only.

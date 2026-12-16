@@ -18,5 +18,9 @@ export function buildCsp(nonce: string, { isDev }: { isDev: boolean }): string {
 
 /** Paths reachable without a session. Everything else redirects to /sign-in. */
 export function isPublicPath(pathname: string): boolean {
-  return pathname === "/sign-in" || pathname.startsWith("/api/auth/");
+  return (
+    pathname === "/sign-in" ||
+    pathname === "/api/health" ||
+    pathname.startsWith("/api/auth/")
+  );
 }

@@ -29,3 +29,12 @@ test("signing out ends the session (S-03 AC4)", async ({ signedIn: page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/sign-in/);
 });
+
+test("the health check is public and reports ok (S-02 smoke)", async ({
+  request,
+}) => {
+  const res = await request.get("/api/health");
+  expect(res.status()).toBe(200);
+  expect(res.headers()["cache-control"]).toContain("no-store");
+  expect(await res.json()).toEqual({ ok: true });
+});

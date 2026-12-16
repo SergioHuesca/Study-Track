@@ -1,0 +1,56 @@
+name: staging
+
+# Each green push to main updates the stable, protected staging URL (S-02 AC1).
+# Runs from the default branch's workflow file, never from a PR.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  VERCEL_TELEMETRY_DISABLED: "1"
+
+jobs:
+  deploy:
+    name: Deploy staging
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      STAGING_ALIAS: ${{ vars.STAGING_ALIAS || 'study-track-staging-sergio.vercel.app' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Automation bypass secret
+        run: pnpm exec tsx scripts/ops/cli.ts export-bypass
+      - name: Deploy (preview build migrates the preview database)
+        id: deploy
+        run: |
+          url="$(pnpm exec vercel deploy --yes --archive=tgz --token="$VERCEL_TOKEN")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Point the staging alias at it
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: pnpm exec vercel alias set "$DEPLOY_URL" "$STAGING_ALIAS" --token="$VERCEL_TOKEN"
+      - name: Smoke test
+        run: pnpm exec tsx scripts/ops/cli.ts smoke "https://$STAGING_ALIAS"

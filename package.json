@@ -52,6 +52,7 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5",
+    "vercel": "69.2.0",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.1.2"
   },

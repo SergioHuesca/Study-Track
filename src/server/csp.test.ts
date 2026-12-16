@@ -20,9 +20,11 @@ describe("buildCsp", () => {
 });
 
 describe("isPublicPath", () => {
-  it("keeps only sign-in and the auth endpoints public", () => {
+  it("keeps only sign-in, the health check and the auth endpoints public", () => {
     expect(isPublicPath("/sign-in")).toBe(true);
     expect(isPublicPath("/api/auth/callback/github")).toBe(true);
+    expect(isPublicPath("/api/health")).toBe(true);
+    expect(isPublicPath("/api/healthz")).toBe(false);
     expect(isPublicPath("/")).toBe(false);
     expect(isPublicPath("/sign-in-evil")).toBe(false);
     expect(isPublicPath("/api/other")).toBe(false);
