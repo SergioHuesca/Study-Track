@@ -1,5 +1,10 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
+  check,
+  date,
+  integer,
+  primaryKey,
   boolean,
   index,
   pgTable,
@@ -99,3 +104,58 @@ export const rateLimit = pgTable("rate_limit", {
   count: bigint("count", { mode: "number" }).notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+
+// --- Study-Track tables (docs/03 §3). All user_id FKs cascade on delete. ---
+
+export const settings = pgTable(
+  "settings",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    examDate: date("exam_date").notNull(),
+    planStart: date("plan_start").notNull(),
+    timeZone: text("time_zone").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check("settings_exam_after_start", sql`${t.examDate} > ${t.planStart}`),
+    check(
+      "settings_start_monday",
+      sql`extract(isodow from ${t.planStart}) = 1`,
+    ),
+    check(
+      "settings_time_zone_len",
+      sql`char_length(${t.timeZone}) BETWEEN 1 AND 64`,
+    ),
+  ],
+);
+
+/** Goal history: a week uses the row in effect on its Monday, so past weeks keep their goal. */
+export const weeklyGoal = pgTable(
+  "weekly_goal",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    effectiveFrom: date("effective_from").notNull(),
+    goalMinutes: integer("goal_min").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.effectiveFrom] }),
+    check("weekly_goal_range", sql`${t.goalMinutes} BETWEEN 30 AND 3000`),
+  ],
+);
+
+export const dailyVisit = pgTable(
+  "daily_visit",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    localDate: date("local_date").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.localDate] })],
+);

@@ -29,7 +29,7 @@ async function sql<T = Record<string, unknown>>(
 
 beforeEach(async () => {
   await sql(
-    `TRUNCATE "user", session, account, verification, rate_limit CASCADE`,
+    `TRUNCATE "user", session, account, verification, rate_limit, settings, weekly_goal, daily_visit CASCADE`,
   );
   vi.restoreAllMocks();
 });

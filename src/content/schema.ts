@@ -12,6 +12,8 @@ export type DomainId = z.infer<typeof domainIdSchema>;
 export const domainSchema = z.object({
   id: domainIdSchema,
   name: z.string().min(1),
+  /** Short label for tags (Spanish). */
+  shortName: z.string().min(1).max(24),
   /** Exam weight in percent (CCNA 200-301 v2.0). */
   weight: z.number().int().positive(),
 });
@@ -41,6 +43,8 @@ export const checklistItemSchema = z.object({
   kind: itemKindSchema,
   /** Spanish, as written in the study plan. */
   title: z.string().min(1),
+  /** Titles are Spanish (as in the plan) unless marked English. */
+  lang: z.literal("en").optional(),
   domainId: domainIdSchema.optional(),
 });
 export type ChecklistItem = z.infer<typeof checklistItemSchema>;
