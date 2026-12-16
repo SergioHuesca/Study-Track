@@ -82,10 +82,9 @@ Anki stays the flashcard tool; we do not rebuild it.
 
 ## 8. Decisions needed from Sergio (see PR description)
 
-1. **Sign-in:** GitHub account, allow-listed by numeric id (recommended), or email magic link.
-2. **UI language:** English UI with the Spanish plan content as written (recommended), or all Spanish.
+1. **Sign-in:** ✅ GitHub account, allow-listed by numeric id (decided 2026-12-16).
+2. **UI language:** ✅ English UI, Spanish plan content as written (decided 2026-12-16).
 3. **Time zone:** default `Asia/Tokyo` (from Sergio's app settings), editable in Settings.
-4. **Exam date default:** Fri **Jun 18, 2027** (Week 24), editable in Settings.
-5. **Review intensity:** keep 3 reviewers on every gate as requested, or the risk-tiered
-   mode in 04 §1 (recommended for the Jan 3 deadline).
+4. **Exam date default:** ✅ Fri **Jun 18, 2027** (Week 24), editable in Settings (decided 2026-12-16).
+5. **Review intensity:** ✅ risk-tiered mode, 04 §1 (decided 2026-12-15).
 6. **Repo visibility:** keep public (free CodeQL and secret scanning; no data in git) or private.
