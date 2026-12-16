@@ -17,9 +17,6 @@ export type ExistingEnv = { key: string; target?: string[] | string };
 
 export type PlanInput = {
   productionUrl: string;
-  /** Vercel team slug, used to scope the preview-origin wildcard to this project. */
-  teamSlug: string;
-  projectName: string;
   stagingAlias: string;
   githubClientId: string;
   githubClientSecret: string;
@@ -32,17 +29,14 @@ export type PlanInput = {
   };
 };
 
-/** Preview URLs look like https://<project>-<hash|git-branch>-<team>.vercel.app. */
-export function previewOriginPattern(projectName: string, teamSlug: string) {
-  return `https://${projectName}-*-${teamSlug}.vercel.app`;
-}
-
+/**
+ * No wildcard origins: a pattern like https://study-track-*-<team>.vercel.app also
+ * matches projects on a team whose slug merely ends with ours. Each deployment already
+ * trusts its own URLs (VERCEL_URL, VERCEL_BRANCH_URL, see src/server/auth.ts), and the
+ * oAuthProxy hop back to a preview is validated on the preview, so production needs no
+ * extra origin. Previews also trust the staging alias, which isn't one of their URLs.
+ */
 export function planEnvVars(input: PlanInput): DesiredEnv[] {
-  const trusted = [
-    previewOriginPattern(input.projectName, input.teamSlug),
-    `https://${input.stagingAlias}`,
-  ].join(",");
-
   const shared = (target: Target): DesiredEnv[] => [
     {
       key: "DATABASE_URL",
@@ -87,15 +81,18 @@ export function planEnvVars(input: PlanInput): DesiredEnv[] {
       target,
       type: "sensitive",
     },
+  ];
+
+  return [
+    ...shared("production"),
+    ...shared("preview"),
     {
       key: "AUTH_TRUSTED_ORIGINS",
-      value: trusted,
-      target,
+      value: `https://${input.stagingAlias}`,
+      target: "preview",
       type: "encrypted",
     },
   ];
-
-  return [...shared("production"), ...shared("preview")];
 }
 
 function targetsOf(env: ExistingEnv): string[] {

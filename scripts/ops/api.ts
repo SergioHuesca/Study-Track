@@ -12,7 +12,19 @@ export function requireEnv(name: string): string {
 
 /** Tells GitHub Actions to redact a value from all later log output. */
 export function mask(value: string) {
-  if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${value}`);
+  if (process.env.GITHUB_ACTIONS && value) console.log(`::add-mask::${value}`);
+}
+
+/** Masks a connection string and its password, raw and URL-decoded. */
+export function maskUrl(value: string) {
+  mask(value);
+  try {
+    const { password } = new URL(value);
+    mask(password);
+    mask(decodeURIComponent(password));
+  } catch {
+    // Not a URL: the whole value is already masked.
+  }
 }
 
 /** Exports a variable (masked unless `secret: false`) to later steps of the same job. */
@@ -21,7 +33,7 @@ export async function exportToJob(
   value: string,
   { secret = true }: { secret?: boolean } = {},
 ) {
-  if (secret && value) mask(value);
+  if (secret) maskUrl(value);
   const file = process.env.GITHUB_ENV;
   if (!file)
     throw new Error("GITHUB_ENV is not set (run inside GitHub Actions)");
@@ -52,9 +64,16 @@ async function request<T>(
     return request(base, token, path, init, attempt + 1);
   }
   if (!res.ok) {
-    const body = (await res.text()).slice(0, 300);
+    // Bodies can echo request values (secrets), so only a short error code is logged.
+    const code = await res
+      .json()
+      .then((b: { code?: unknown; error?: { code?: unknown } }) =>
+        String(b?.error?.code ?? b?.code ?? ""),
+      )
+      .catch(() => "");
+    const safe = /^[A-Za-z_.-]{1,60}$/.test(code) ? ` (${code})` : "";
     throw new Error(
-      `${init.method ?? "GET"} ${base}${path.split("?")[0]} → ${res.status}: ${body}`,
+      `${init.method ?? "GET"} ${base}${path.split("?")[0]} → ${res.status}${safe}`,
     );
   }
   return (await res.json()) as T;

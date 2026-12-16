@@ -15,21 +15,15 @@ const serverEnvSchema = z.object({
   /** Shared by production and previews for the oAuthProxy plugin (ADR 0002). */
   OAUTH_PROXY_SECRET: z.string().min(32).optional(),
   /**
-   * Extra trusted origins for auth redirects (preview URLs), comma-separated.
-   * Wildcards must stay scoped to this project, e.g. https://study-track-*-myteam.vercel.app;
-   * a bare *.vercel.app would trust every Vercel app.
+   * Extra trusted origins for auth redirects, comma-separated (the staging alias on
+   * previews). No wildcards: a pattern can match other people's Vercel projects.
    */
   AUTH_TRUSTED_ORIGINS: z
     .string()
     .optional()
     .refine(
-      (v) =>
-        !v ||
-        v.split(",").every((o) => {
-          const host = o.trim().replace(/^https?:\/\//, "");
-          return !/^\*/.test(host) && !host.includes("*.");
-        }),
-      "AUTH_TRUSTED_ORIGINS wildcards must be scoped to the project (no leading *. or *.domain)",
+      (v) => !v || !v.includes("*"),
+      "AUTH_TRUSTED_ORIGINS must list exact origins (no wildcards)",
     ),
 });
 

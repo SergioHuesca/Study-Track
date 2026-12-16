@@ -5,6 +5,10 @@ const project = () => encodeURIComponent(requireEnv("VERCEL_PROJECT_ID"));
 
 type Project = {
   name: string;
+  targets?: Record<
+    string,
+    { id: string; url: string; readyState?: string } | null
+  >;
   protectionBypass?: Record<string, { scope?: string; isEnvVar?: boolean }>;
 };
 
@@ -61,16 +65,11 @@ export async function ensureAutomationBypass(): Promise<string> {
   return created;
 }
 
-/** The current READY production deployment, to roll back to if a release fails. */
+/**
+ * The deployment production is serving now (the project's production target, which
+ * follows promotes and rollbacks), to roll back to if a release fails.
+ */
 export async function currentProductionDeployment(): Promise<string | null> {
-  const params = new URLSearchParams({
-    projectId: requireEnv("VERCEL_PROJECT_ID"),
-    target: "production",
-    state: "READY",
-    limit: "1",
-  });
-  const { deployments } = await vercel<{ deployments: { url: string }[] }>(
-    `/v7/deployments?${params}`,
-  );
-  return deployments[0]?.url ?? null;
+  const live = (await getProject()).targets?.production;
+  return live && live.readyState === "READY" ? live.url : null;
 }

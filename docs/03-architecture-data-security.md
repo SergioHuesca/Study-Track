@@ -137,13 +137,19 @@ run in `sin1` next to it (ADR 0004).
 **Preview sign-in:** a GitHub OAuth app accepts one callback host, and preview hosts change per
 deployment. Better Auth's `oAuthProxy` plugin routes the GitHub callback through production
 and hands the result back to the preview, which creates its own session in the preview DB.
-Requires `OAUTH_PROXY_SECRET` (shared prod/preview) and preview URLs in `trustedOrigins`.
+Requires `OAUTH_PROXY_SECRET` (shared prod/preview). Each deployment trusts its own URLs
+(`VERCEL_URL`, `VERCEL_BRANCH_URL`); previews also trust the staging alias via
+`AUTH_TRUSTED_ORIGINS`, and wildcards are rejected. Production answers 404 on the
+oAuthProxy completion endpoints (only previews serve them), so the shared secret can't be
+used to mint a production session.
 Automated tests on previews send Vercel's *Protection Bypass for Automation* header and a
 runner-minted session cookie.
 
 Env vars (validated at boot in `src/env.ts`; the app fails fast if one is missing):
 `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GITHUB_CLIENT_ID`,
-`GITHUB_CLIENT_SECRET`, `ALLOWED_GITHUB_IDS`, `OAUTH_PROXY_SECRET`, `AUTH_TRUSTED_ORIGINS`.
+`GITHUB_CLIENT_SECRET`, `ALLOWED_GITHUB_IDS`, `OAUTH_PROXY_SECRET`, and on previews
+`AUTH_TRUSTED_ORIGINS`. `/api/health` also reads Vercel's `VERCEL_AUTOMATION_BYPASS_SECRET`
+system variable to decide whether to query the database.
 The `bootstrap` workflow sets them in Vercel (`scripts/ops/env-plan.ts`); see `docs/runbook.md`.
 
 Free-tier limits to watch: Neon Free ≈ 100 CU-hours/month, compute suspends after 5 min idle

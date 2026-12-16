@@ -40,17 +40,32 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # A slower, older run must not move the alias back over a newer one.
+      - name: Still the head of main?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          main="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$main" = "$RUN_SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"
+          else echo "Skipping: main is now at $main"; echo "current=false" >> "$GITHUB_OUTPUT"; fi
       - run: pnpm install --frozen-lockfile
+        if: steps.head.outputs.current == 'true'
       - name: Automation bypass secret
+        if: steps.head.outputs.current == 'true'
         run: pnpm exec tsx scripts/ops/cli.ts export-bypass
       - name: Deploy (preview build migrates the preview database)
+        if: steps.head.outputs.current == 'true'
         id: deploy
         run: |
           url="$(pnpm exec vercel deploy --yes --archive=tgz --token="$VERCEL_TOKEN")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Point the staging alias at it
+        if: steps.head.outputs.current == 'true'
         env:
           DEPLOY_URL: ${{ steps.deploy.outputs.url }}
         run: pnpm exec vercel alias set "$DEPLOY_URL" "$STAGING_ALIAS" --token="$VERCEL_TOKEN"
       - name: Smoke test
+        if: steps.head.outputs.current == 'true'
         run: pnpm exec tsx scripts/ops/cli.ts smoke "https://$STAGING_ALIAS"

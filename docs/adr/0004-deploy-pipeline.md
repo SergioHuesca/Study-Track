@@ -24,12 +24,28 @@ branch `production`; Vercel Hobby project `study-track` under team `sergio-5657`
    re-run never rotates secrets. Values are generated on the runner and masked.
 5. **The automation bypass secret is created and read through the Vercel API** at run time,
    so it is not stored in GitHub.
-6. **Release** = record live deployment → Neon snapshot branch (`pre-release-*`, newest 3
-   kept; Free allows 10 branches) → migrate over a direct connection → `vercel deploy --prod`
-   → smoke (`/api/health`, `/sign-in`, `/` redirect) → on failure `vercel rollback` to the
-   recorded deployment and open an `incident` issue.
-7. **Migration guard** in CI flags `DROP`, `RENAME`, type changes, `SET NOT NULL`, `TRUNCATE`
-   and `DELETE FROM` in changed migrations unless the PR carries the `contract` label.
+6. **Release** = record the deployment production serves (project `targets.production`) →
+   `vercel deploy --prod --skip-domain` (build first; the domain doesn't move) → Neon
+   snapshot branch (`pre-release-*`) → migrate over a direct connection → smoke the new
+   deployment URL → `vercel promote` → smoke the production URL → prune snapshots to the
+   newest 3 (Free allows 10 branches). On failure or cancel: `vercel rollback` only if
+   promote started, and an `incident` issue that reports promote and rollback outcomes.
+7. **Smoke** checks `/api/health`, `/sign-in` and the `/` redirect. The health endpoint
+   runs its database query only for requests carrying the automation bypass secret
+   (`x-health-check`, compared in constant time against Vercel's
+   `VERCEL_AUTOMATION_BYPASS_SECRET` system variable); anyone else gets a static
+   `{"ok":true}`, so the public endpoint can't be used to burn Neon compute.
+8. **Migration guard** in CI flags DROP (except DROP DEFAULT / DROP NOT NULL), RENAME, type
+   changes, SET NOT NULL, NOT NULL columns without a default, UPDATE, DELETE and TRUNCATE in
+   new migrations after stripping comments, strings, quoted identifiers and `$$` bodies,
+   unless the PR carries the `contract` label. It also fails on edits to existing
+   migration files and on journal dates older than main's newest. `scripts/migrate.ts`
+   holds a Postgres advisory lock so concurrent runs serialize.
+9. **Auth origins:** no wildcard trusted origins (a `study-track-*-<team>` pattern also
+   matches a team whose slug ends in ours). Production refuses the oAuthProxy completion
+   endpoints, which only previews legitimately serve; otherwise a preview holding the
+   shared `OAUTH_PROXY_SECRET` could mint a production session.
+10. **Staging** only moves its alias if the run's commit is still the head of `main`.
 
 ## Consequences
 
@@ -39,3 +55,8 @@ branch `production`; Vercel Hobby project `study-track` under team `sergio-5657`
   branch protection and a single trusted contributor; follow-up: move them into the
   `production` environment (needs Sergio to re-enter 3 values).
 - − Remote builds make staging and release depend on Vercel's builder; the CLI is pinned.
+- − Secrets are in the job environment during `pnpm install`, so a compromised dependency
+  install script could read them. Mitigated by the frozen lockfile, pinned versions and
+  Dependabot; accepted for now.
+- − Vercel **Git Fork Protection** must stay on (Project → Settings → Git), so a fork's PR
+  never builds with preview secrets.

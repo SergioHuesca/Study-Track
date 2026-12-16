@@ -5,14 +5,21 @@
 import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { exportToJob, mask, requireEnv } from "./api";
+import { Client } from "pg";
+import { exportToJob, mask, maskUrl, requireEnv } from "./api";
 import { missingEnvVars, planEnvVars } from "./env-plan";
-import { findDestructive } from "./migration-check";
+import {
+  type Change,
+  changedExisting,
+  findDestructive,
+  journalProblems,
+} from "./migration-check";
 import {
   connectionUri,
   createSnapshot,
   defaultBranch,
   ensurePreviewBranch,
+  previewBranchOnly,
   pruneSnapshots,
 } from "./neon";
 import { smoke } from "./smoke";
@@ -20,9 +27,7 @@ import {
   createEnv,
   currentProductionDeployment,
   ensureAutomationBypass,
-  getProject,
   listEnv,
-  teamSlug,
 } from "./vercel";
 
 const secret = () => {
@@ -46,15 +51,13 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       production: await connectionUri(production.id, { pooled: true }),
       preview: await connectionUri(preview.id, { pooled: true }),
     };
-    mask(databaseUrl.production);
-    mask(databaseUrl.preview);
+    maskUrl(databaseUrl.production);
+    maskUrl(databaseUrl.preview);
     const githubClientSecret = requireEnv("OAUTH_GITHUB_CLIENT_SECRET");
     mask(githubClientSecret);
 
     const plan = planEnvVars({
       productionUrl: requireEnv("PRODUCTION_URL").replace(/\/$/, ""),
-      teamSlug: await teamSlug(),
-      projectName: (await getProject()).name,
       stagingAlias: requireEnv("STAGING_ALIAS"),
       githubClientId: requireEnv("OAUTH_GITHUB_CLIENT_ID"),
       githubClientSecret,
@@ -65,6 +68,8 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
         oauthProxySecret: secret(),
       },
     });
+    if (preview.created)
+      await exportToJob("PREVIEW_CREATED", "true", { secret: false });
     const missing = missingEnvVars(plan, await listEnv());
     for (const e of missing) {
       await createEnv(e);
@@ -105,47 +110,103 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     );
   },
 
-  /** Snapshots production before a release migration; keeps the newest 3. */
+  /** Snapshots production before a release migration. */
   async snapshot([label = ""]) {
     if (!/^[a-z0-9-]{1,40}$/.test(label))
       throw new Error("snapshot label must match [a-z0-9-]{1,40}");
     const branch = await createSnapshot(label);
     console.log(`Snapshot branch ${branch.name} created.`);
+  },
+
+  /** After a successful release: keeps the newest 3 snapshots (Neon Free has 10 branches). */
+  async "prune-snapshots"() {
     const removed = await pruneSnapshots(3);
-    if (removed.length) console.log(`Pruned ${removed.join(", ")}.`);
+    console.log(
+      removed.length ? `Pruned ${removed.join(", ")}.` : "Nothing to prune.",
+    );
+  },
+
+  /**
+   * Empties the preview database (never production) so migrations can run from zero.
+   * Needed once after the schema-only branch is created, and to reset previews.
+   */
+  async "reset-preview"() {
+    const branch = await previewBranchOnly();
+    const url = await connectionUri(branch.id, { pooled: false });
+    maskUrl(url);
+    const client = new Client({ connectionString: url });
+    await client.connect();
+    try {
+      await client.query(`BEGIN;
+        DROP SCHEMA IF EXISTS drizzle CASCADE;
+        DROP SCHEMA IF EXISTS public CASCADE;
+        CREATE SCHEMA public;
+        COMMIT;`);
+    } finally {
+      await client.end();
+    }
+    console.log(`Preview database on branch ${branch.name} emptied.`);
   },
 
   async smoke([url = ""]) {
-    await smoke(url, process.env.VERCEL_AUTOMATION_BYPASS_SECRET);
+    await smoke(url, requireEnv("VERCEL_AUTOMATION_BYPASS_SECRET"));
   },
 
-  /** Fails when a changed migration is destructive and the PR has no `contract` label. */
+  /**
+   * Fails when a PR's migrations are destructive (unless labelled `contract`), edit an
+   * existing migration, or carry a journal date drizzle would skip.
+   */
   async "check-migrations"([base = "origin/main"]) {
-    const files = execFileSync(
-      "git",
-      ["diff", "--name-only", "--diff-filter=AM", `${base}...HEAD`],
-      { encoding: "utf8" },
+    const dir = "src/server/db/migrations";
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { encoding: "utf8" });
+    const changes: Change[] = git(
+      "diff",
+      "--name-status",
+      `${base}...HEAD`,
+      "--",
+      dir,
     )
       .split("\n")
-      .filter((f) => /^src\/server\/db\/migrations\/.+\.sql$/.test(f));
-    const findings = files.flatMap((f) =>
-      findDestructive(f, readFileSync(f, "utf8")),
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split("\t");
+        return { status: parts[0] ?? "", file: parts[parts.length - 1] ?? "" };
+      })
+      .filter((c) => c.file.endsWith(".sql"));
+    const contract = process.env.ALLOW_CONTRACT === "true";
+    const problems: string[] = [];
+
+    for (const c of changedExisting(changes))
+      problems.push(`${c.file}: existing migration changed (${c.status}).`);
+
+    const journal = `${dir}/meta/_journal.json`;
+    problems.push(
+      ...journalProblems(
+        JSON.parse(git("show", `${base}:${journal}`)),
+        JSON.parse(readFileSync(journal, "utf8")),
+      ),
+    );
+
+    const added = changes.filter((c) => c.status.startsWith("A"));
+    const findings = added.flatMap((c) =>
+      findDestructive(c.file, readFileSync(c.file, "utf8")),
     );
     for (const f of findings)
       console.log(`::warning file=${f.file},line=${f.line}::${f.statement}`);
-    if (findings.length === 0) {
-      console.log(
-        `Checked ${files.length} changed migration(s): additive only.`,
+    for (const p of problems) console.log(`::error::${p}`);
+
+    console.log(`Checked ${added.length} new migration(s).`);
+    if (problems.length && !contract)
+      throw new Error(
+        "Migration history problem. Add a new migration instead (docs/runbook.md).",
       );
-      return;
-    }
-    if (process.env.ALLOW_CONTRACT === "true") {
-      console.log("Destructive migration allowed by the `contract` label.");
-      return;
-    }
-    throw new Error(
-      "Destructive migration found. Split it into expand/contract releases, or add the `contract` label after review (docs/runbook.md).",
-    );
+    if (findings.length && !contract)
+      throw new Error(
+        "Destructive migration found. Split it into expand/contract releases, or add the `contract` label after review (docs/runbook.md).",
+      );
+    if (problems.length || findings.length)
+      console.log("Allowed by the `contract` label.");
   },
 };
 

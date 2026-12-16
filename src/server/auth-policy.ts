@@ -52,3 +52,20 @@ export function checkIdentity(
     return undefined;
   return NOT_ALLOWED;
 }
+
+/**
+ * oAuthProxy completion endpoints. They turn an encrypted profile into a session and are
+ * only ever reached on the deployment that started sign-in (a preview), so production
+ * refuses them: a preview holds the shared proxy secret and could otherwise mint a
+ * production session (ADR 0002, S-02 security review).
+ */
+export function isOAuthProxyCompletion(pathname: string): boolean {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // Malformed escapes: match on the raw path.
+  }
+  // Broad on purpose: production serves no auth path that mentions oauth-proxy.
+  return path.toLowerCase().includes("oauth-proxy");
+}

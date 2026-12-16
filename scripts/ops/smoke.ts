@@ -1,6 +1,7 @@
 /**
  * Post-deploy smoke checks (S-02 AC2). Signed-out checks only, so production never gets
- * a test session.
+ * a test session. The bypass secret both passes Vercel deployment protection and unlocks
+ * the health check's database query.
  */
 
 export type Check = {
@@ -13,7 +14,7 @@ export type Check = {
 };
 
 export const CHECKS: Check[] = [
-  { path: "/api/health", status: 200, contains: '"ok":true' },
+  { path: "/api/health", status: 200, contains: '"db":true' },
   { path: "/sign-in", status: 200, contains: "Sign in" },
   { path: "/", status: 307, location: "/sign-in" },
 ];
@@ -39,11 +40,13 @@ export async function runCheck(
   return null;
 }
 
-export async function smoke(base: string, bypass?: string, attempts = 5) {
+export async function smoke(base: string, bypass: string, attempts = 5) {
   if (!/^https:\/\//.test(base)) throw new Error(`smoke needs an https URL`);
-  const headers: Record<string, string> = bypass
-    ? { "x-vercel-protection-bypass": bypass }
-    : {};
+  if (!bypass) throw new Error("smoke needs the automation bypass secret");
+  const headers: Record<string, string> = {
+    "x-vercel-protection-bypass": bypass,
+    "x-health-check": bypass,
+  };
   let failures: string[] = [];
   for (let i = 1; i <= attempts; i++) {
     failures = [];

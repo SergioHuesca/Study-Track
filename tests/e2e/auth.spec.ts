@@ -1,4 +1,5 @@
 import { expect, expectAccessible, test } from "./fixtures";
+import { E2E_ENV } from "../../playwright.config";
 
 test("a visitor is sent to sign-in, with an accessible page (S-03 AC1)", async ({
   page,
@@ -37,4 +38,18 @@ test("the health check is public and reports ok (S-02 smoke)", async ({
   expect(res.status()).toBe(200);
   expect(res.headers()["cache-control"]).toContain("no-store");
   expect(await res.json()).toEqual({ ok: true });
+});
+
+test("only the release token makes the health check touch the database", async ({
+  request,
+}) => {
+  const wrong = await request.get("/api/health", {
+    headers: { "x-health-check": "guess" },
+  });
+  expect(await wrong.json()).toEqual({ ok: true });
+  const deep = await request.get("/api/health", {
+    headers: { "x-health-check": E2E_ENV.VERCEL_AUTOMATION_BYPASS_SECRET },
+  });
+  expect(deep.status()).toBe(200);
+  expect(await deep.json()).toEqual({ ok: true, db: true });
 });

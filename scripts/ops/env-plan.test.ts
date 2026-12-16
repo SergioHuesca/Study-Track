@@ -1,15 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  missingEnvVars,
-  planEnvVars,
-  previewOriginPattern,
-  type PlanInput,
-} from "./env-plan";
+import { missingEnvVars, planEnvVars, type PlanInput } from "./env-plan";
 
 const input: PlanInput = {
   productionUrl: "https://app.example.app",
-  teamSlug: "team-1",
-  projectName: "study-track",
   stagingAlias: "study-track-staging.vercel.app",
   githubClientId: "cid",
   githubClientSecret: "csecret",
@@ -36,7 +29,6 @@ describe("planEnvVars", () => {
         "GITHUB_CLIENT_SECRET",
         "ALLOWED_GITHUB_IDS",
         "OAUTH_PROXY_SECRET",
-        "AUTH_TRUSTED_ORIGINS",
       ])
         expect(get(key, target), `${key} ${target}`).toBeDefined();
   });
@@ -69,13 +61,12 @@ describe("planEnvVars", () => {
       ]);
   });
 
-  it("trusts only this project's preview hosts and the staging alias", () => {
-    expect(previewOriginPattern("study-track", "team-1")).toBe(
-      "https://study-track-*-team-1.vercel.app",
+  it("trusts no wildcard origin, and only previews trust the staging alias", () => {
+    expect(get("AUTH_TRUSTED_ORIGINS", "production")).toBeUndefined();
+    expect(get("AUTH_TRUSTED_ORIGINS", "preview")?.value).toBe(
+      "https://study-track-staging.vercel.app",
     );
-    expect(get("AUTH_TRUSTED_ORIGINS", "production")?.value).toBe(
-      "https://study-track-*-team-1.vercel.app,https://study-track-staging.vercel.app",
-    );
+    expect(plan.some((e) => e.value.includes("*"))).toBe(false);
   });
 });
 

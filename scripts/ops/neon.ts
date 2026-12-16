@@ -29,11 +29,13 @@ export async function defaultBranch(): Promise<Branch> {
  * The shared `preview` branch (ADR 0002): a new root branch with the schema only,
  * so it never holds production rows.
  */
-export async function ensurePreviewBranch(): Promise<Branch> {
+export async function ensurePreviewBranch(): Promise<
+  Branch & { created: boolean }
+> {
   const existing = (await listBranches()).find(
     (b) => b.name === PREVIEW_BRANCH,
   );
-  if (existing) return existing;
+  if (existing) return { ...existing, created: false };
   const parent = await defaultBranch();
   const { branch } = await neon<{ branch: Branch }>(
     `/projects/${project()}/branches`,
@@ -50,7 +52,7 @@ export async function ensurePreviewBranch(): Promise<Branch> {
     },
   );
   console.log(`Created Neon branch "${PREVIEW_BRANCH}" (schema only).`);
-  return branch;
+  return { ...branch, created: true };
 }
 
 /**
@@ -97,6 +99,20 @@ export async function createSnapshot(label: string): Promise<Branch> {
     },
   );
   return branch;
+}
+
+/**
+ * The preview branch, refusing anything that could be production. Used before
+ * destructive preview maintenance.
+ */
+export async function previewBranchOnly(): Promise<Branch> {
+  const branches = await listBranches();
+  const preview = branches.find((b) => b.name === PREVIEW_BRANCH);
+  if (!preview) throw new Error(`No "${PREVIEW_BRANCH}" branch yet`);
+  const production = branches.find((b) => b.default);
+  if (preview.default || preview.id === production?.id)
+    throw new Error("Refusing: the preview branch is the default branch");
+  return preview;
 }
 
 /** Keeps the newest `keep` snapshots; Neon Free allows only 10 branches. */

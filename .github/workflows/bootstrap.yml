@@ -4,6 +4,15 @@ name: bootstrap
 # Vercel environment variables, automation bypass, then the first production release.
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Release main to production after setup (needs your approval)
+        type: boolean
+        default: true
+      reset_preview:
+        description: Empty and re-seed the preview database (never production)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +57,11 @@ jobs:
         run: pnpm exec tsx scripts/ops/cli.ts bootstrap-env
       - name: Automation bypass secret
         run: pnpm exec tsx scripts/ops/cli.ts export-bypass
+      # A new schema-only branch has production's tables but not drizzle's journal, so
+      # it is emptied once and migrated from zero.
+      - name: Empty the preview database
+        if: env.PREVIEW_CREATED == 'true' || inputs.reset_preview
+        run: pnpm exec tsx scripts/ops/cli.ts reset-preview
       - name: Migrate and seed the preview database
         run: pnpm exec tsx scripts/ops/cli.ts export-db-url preview
       - run: pnpm exec tsx scripts/migrate.ts
@@ -56,8 +70,9 @@ jobs:
           SEED_ALLOWED: "1"
 
   release:
-    name: First release
+    name: Release
     needs: setup
+    if: inputs.release
     uses: ./.github/workflows/release.yml
     secrets: inherit
     permissions:

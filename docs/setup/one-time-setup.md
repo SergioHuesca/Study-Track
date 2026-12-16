@@ -2,6 +2,8 @@
 
 > Done on Dec 16, 2026. Kept as the record of what exists; see `docs/runbook.md` for operations.
 > The bypass secret is no longer stored in GitHub: workflows create and read it through the Vercel API.
+> Keep Vercel **Git Fork Protection** on (Project → Settings → Git; on by default), so pull
+> requests from forks never build with preview secrets.
 
 These steps need your accounts, so only you can do them. Everything stays on free plans.
 After this, every deploy and database change runs from GitHub Actions.
@@ -26,7 +28,7 @@ Don't use the Neon integration inside Vercel. It copies production data into eve
    - The first deploy may fail because env vars are missing. That's expected.
 2. Project → Settings → **Deployment Protection**:
    - Keep *Vercel Authentication* on for previews.
-   - Under *Protection Bypass for Automation*, create a secret and copy it.
+   - *Protection Bypass for Automation*: nothing to do; the workflows create it.
 3. Project → Settings → **General**: copy the **Project ID**.
 4. Team / account settings: copy the **Team ID** (on Hobby it's your account ID).
 5. Account settings → **Tokens**: create a token named `study-track-github`, scoped to your account. Set it to expire after 1 year.

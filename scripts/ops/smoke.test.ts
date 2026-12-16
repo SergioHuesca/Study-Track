@@ -14,7 +14,7 @@ function respond(map: Record<string, Response>) {
 }
 
 const healthy = {
-  "/api/health": Response.json({ ok: true }),
+  "/api/health": Response.json({ ok: true, db: true }),
   "/sign-in": new Response("<button>Sign in with GitHub</button>"),
   "/": new Response(null, {
     status: 307,
@@ -30,6 +30,7 @@ describe("smoke", () => {
     expect(calls).toHaveLength(CHECKS.length);
     expect(calls[0][1]?.headers).toEqual({
       "x-vercel-protection-bypass": "bypass-1",
+      "x-health-check": "bypass-1",
     });
   });
 
@@ -38,8 +39,15 @@ describe("smoke", () => {
       ...healthy,
       "/api/health": Response.json({ ok: false }, { status: 503 }),
     });
-    await expect(smoke("https://app.example", undefined, 1)).rejects.toThrow(
+    await expect(smoke("https://app.example", "bypass-1", 1)).rejects.toThrow(
       "/api/health: expected 200, got 503",
+    );
+  });
+
+  it("fails when the health check skipped the database (token not accepted)", async () => {
+    respond({ ...healthy, "/api/health": Response.json({ ok: true }) });
+    await expect(smoke("https://app.example", "bypass-1", 1)).rejects.toThrow(
+      '/api/health: body lacks "db":true',
     );
   });
 
@@ -51,6 +59,12 @@ describe("smoke", () => {
   });
 
   it("refuses non-https URLs", async () => {
-    await expect(smoke("http://app.example")).rejects.toThrow("https");
+    await expect(smoke("http://app.example", "bypass-1")).rejects.toThrow(
+      "https",
+    );
+  });
+
+  it("refuses to run without the bypass secret", async () => {
+    await expect(smoke("https://app.example", "")).rejects.toThrow("bypass");
   });
 });

@@ -44,32 +44,55 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Automation bypass secret
+        run: pnpm exec tsx scripts/ops/cli.ts export-bypass
       - name: Record the live deployment (rollback target)
         run: pnpm exec tsx scripts/ops/cli.ts export-production-deployment
+      # Build first, without taking the production domain, so a broken build changes
+      # nothing. The database is only touched once a deployable build exists.
+      - name: Build a production deployment (not yet live)
+        id: deploy
+        run: |
+          url="$(pnpm exec vercel deploy --prod --skip-domain --yes --archive=tgz --token="$VERCEL_TOKEN")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Built $url"
       - name: Snapshot the production database
-        run: pnpm exec tsx scripts/ops/cli.ts snapshot "r${GITHUB_RUN_ID}-${GITHUB_SHA::7}"
+        run: pnpm exec tsx scripts/ops/cli.ts snapshot "r${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA::7}"
       - name: Production database URL
         run: pnpm exec tsx scripts/ops/cli.ts export-db-url production
       - name: Migrate production
         run: pnpm exec tsx scripts/migrate.ts
-      - name: Deploy
-        id: deploy
-        run: |
-          url="$(pnpm exec vercel deploy --prod --yes --archive=tgz --token="$VERCEL_TOKEN")"
-          echo "Deployed $url"
-      - name: Smoke test
+      - name: Smoke test the new deployment
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: pnpm exec tsx scripts/ops/cli.ts smoke "$DEPLOY_URL"
+      - name: Promote it to production
+        id: promote
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+        run: pnpm exec vercel promote "$DEPLOY_URL" --yes --timeout=3m --token="$VERCEL_TOKEN"
+      - name: Smoke test production
         run: pnpm exec tsx scripts/ops/cli.ts smoke "$PRODUCTION_URL"
+      - name: Prune old snapshots
+        run: pnpm exec tsx scripts/ops/cli.ts prune-snapshots
+      # Only when the domain may have moved: before promote, production never changed.
       - name: Roll back
-        if: failure() && steps.deploy.outcome == 'success' && env.PREVIOUS_DEPLOYMENT != ''
-        run: pnpm exec vercel rollback "$PREVIOUS_DEPLOYMENT" --yes --token="$VERCEL_TOKEN"
+        id: rollback
+        if: >-
+          (failure() || cancelled())
+          && contains(fromJSON('["success","failure","cancelled"]'), steps.promote.outcome)
+          && env.PREVIOUS_DEPLOYMENT != ''
+        run: pnpm exec vercel rollback "$PREVIOUS_DEPLOYMENT" --yes --timeout=3m --token="$VERCEL_TOKEN"
       - name: Open an incident
-        if: failure()
+        if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ROLLED_BACK: ${{ steps.deploy.outcome == 'success' && env.PREVIOUS_DEPLOYMENT != '' }}
+          PROMOTE: ${{ steps.promote.outcome || 'not run' }}
+          ROLLBACK: ${{ steps.rollback.outcome || 'not run' }}
         run: |
+          gh api "repos/$GITHUB_REPOSITORY/labels" -f name=incident -f color=d73a4a >/dev/null 2>&1 || true
           gh api "repos/$GITHUB_REPOSITORY/issues" \
             -f title="Release failed: ${GITHUB_SHA::7}" \
-            -f body="The release workflow failed: $RUN_URL. Rolled back to the previous deployment: $ROLLED_BACK. Follow docs/runbook.md (Failed release)." \
+            -f body="The release workflow failed or was cancelled: $RUN_URL. Promote: $PROMOTE. Rollback: $ROLLBACK (only runs if promote started). A failed rollback, or a migration that ran, needs docs/runbook.md (Failed release)." \
             -f "labels[]=incident"
