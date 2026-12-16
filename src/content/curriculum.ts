@@ -3,6 +3,9 @@
  * Source: plan_maestro_de_estudio_ccna_enero_junio_2027.md (project files).
  * Content rules: docs/02-backlog-and-sprints.md, "Content rules".
  *
+ * Jeremy's IT Lab "Day" numbers are taken from the plan as written (the plan lists Day 33
+ * in weeks 4 and 10); ids embed them, so they are kept even if the playlist numbering differs.
+ *
  * Item ids are stable: progress rows reference them. Never rename or remove an
  * id without recording it in docs/content-changes.md (a snapshot test enforces this).
  */
@@ -456,7 +459,7 @@ export const weeks: PlanWeek[] = [
     ),
     ...i.recurring(4),
   ]),
-  study(16, "Seguridad de Capa 2, AAA y Gestión Segura", (i) => [
+  study(16, "Seguridad de Capa 2, AAA y Gestión Segura (SFTP/SCP)", (i) => [
     i.video(48, "Port Security", 4),
     i.video(49, "DHCP Snooping", 4),
     i.video(50, "Dynamic ARP Inspection", 4),
@@ -483,14 +486,14 @@ export const weeks: PlanWeek[] = [
   // MES 5: MAYO — Wi-Fi, Diagnóstico, Automatización e IA
   study(17, "Redes Inalámbricas Empresariales (WLAN)", (i) => [
     i.video(55, "Wireless Fundamentals", 1),
-    i.video(56, "Wireless Architectures", 1),
+    i.video(56, "Wireless Architectures", 2),
     i.video(57, "Wireless Security", 4),
-    i.video(58, "Wireless Configuration", 1),
+    i.video(58, "Wireless Configuration", 2),
     i.reading("netacad-wireless", "NetAcad: guías de redes inalámbricas", 1),
     i.practice(
       "wlc-lap",
       "Desplegar un WLC y conectar LAPs mediante CAPWAP",
-      1,
+      2,
     ),
     i.practice(
       "wpa-enterprise",
@@ -520,7 +523,7 @@ export const weeks: PlanWeek[] = [
       i.practice(
         "troubleshooting",
         "Resolución sistemática de fallos (show logs, ping extendido)",
-        5,
+        4,
       ),
       ...i.recurring(4),
     ],
@@ -584,7 +587,7 @@ export const weeks: PlanWeek[] = [
     (i) => [
       i.activity(
         "hq-switching",
-        "Sede central: VLANs, troncales 802.1Q, Rapid PVST+ y EtherChannel LACP",
+        "Desde cero, red de 2 sedes. Sede central (2 distribución + 2 acceso): VLANs, troncales 802.1Q, Rapid PVST+ y EtherChannel LACP",
       ),
       i.activity(
         "l2-security",

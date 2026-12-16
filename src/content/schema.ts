@@ -60,6 +60,14 @@ export const planWeekSchema = z
   .superRefine((week, ctx) => {
     const prefix = `w${String(week.number).padStart(2, "0")}-`;
     week.items.forEach((item, index) => {
+      const segment = item.id.slice(prefix.length).split("-")[0];
+      if (segment !== item.kind) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", index, "id"],
+          message: `item id segment "${segment}" must match kind "${item.kind}"`,
+        });
+      }
       if (!item.id.startsWith(prefix)) {
         ctx.addIssue({
           code: "custom",
@@ -100,7 +108,22 @@ export const curriculumSchema = z
         message: `weights sum to ${total}, not 100`,
       });
     }
+    if (new Set(c.domains.map((d) => d.id)).size !== c.domains.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["domains"],
+        message: "duplicate domain id",
+      });
+    }
     c.weeks.forEach((w, i) => {
+      const expected = i === 0 ? "setup" : i <= 20 ? "study" : "integration";
+      if (w.category !== expected) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["weeks", i, "category"],
+          message: `week ${i} must be ${expected}`,
+        });
+      }
       if (w.number !== i) {
         ctx.addIssue({
           code: "custom",

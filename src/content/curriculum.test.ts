@@ -67,7 +67,15 @@ describe("curriculum", () => {
   it("never removes or renames an item id without a note in docs/content-changes.md", () => {
     const snapshotPath = join(__dirname, "item-ids.snapshot.json");
     if (process.env.UPDATE_ITEM_IDS === "1") {
-      writeFileSync(snapshotPath, JSON.stringify(allIds, null, 2) + "\n");
+      // Append-only: removed ids stay in the snapshot, so they still need a note.
+      const previous = JSON.parse(
+        readFileSync(snapshotPath, "utf8"),
+      ) as string[];
+      const union = [
+        ...previous,
+        ...allIds.filter((id) => !previous.includes(id)),
+      ];
+      writeFileSync(snapshotPath, JSON.stringify(union, null, 2) + "\n");
     }
     const snapshot = JSON.parse(readFileSync(snapshotPath, "utf8")) as string[];
     const changes = readFileSync(
@@ -75,7 +83,7 @@ describe("curriculum", () => {
       "utf8",
     );
     const missing = snapshot.filter(
-      (id) => !allIds.includes(id) && !changes.includes(id),
+      (id) => !allIds.includes(id) && !changes.includes("`" + id + "`"),
     );
     expect(
       missing,
@@ -132,6 +140,20 @@ describe("planWeekSchema", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("item kinds", () => {
+  it("rejects an id whose segment does not match its kind", () => {
+    const r = planWeekSchema.safeParse({
+      number: 5,
+      title: "x",
+      category: "study",
+      items: [
+        { id: "w05-video-trunks", kind: "practice", title: "t", domainId: 2 },
+      ],
+    });
+    expect(r.success).toBe(false);
   });
 });
 
