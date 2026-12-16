@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { headers } from "next/headers";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -17,7 +18,9 @@ export const metadata: Metadata = {
   description: "CCNA 200-301 study progress tracker",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Every page renders per request so Next.js can apply the CSP nonce set in src/proxy.ts.
+  await headers();
   return (
     <html
       lang="en"
